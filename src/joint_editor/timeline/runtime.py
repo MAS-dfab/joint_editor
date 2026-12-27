@@ -22,6 +22,7 @@ from compas_timber.model import TimberModel
 from joint_editor.timeline.catalogue import ANCHOR_KINDS
 from joint_editor.timeline.catalogue import makes
 from joint_editor.timeline.codegen import FILENAME
+from joint_editor.timeline.design import base_of
 from joint_editor.timeline.design import FEATURE_KINDS
 from joint_editor.timeline.design import REFERENCE_KINDS
 from joint_editor.timeline.design import STEP_KINDS
@@ -125,6 +126,7 @@ class Preview:
         self.anchors = {}
         self.values = {}
         self.step_values = {}
+        self.base_values = {}
         self.topology = None
         self.topology_warning = None
         self.error = None
@@ -220,7 +222,11 @@ def run(generated, design) -> Preview:
         else:
             preview.status[step_id] = "inactive"
     for step_id, features in tracer.features.items():
-        preview.features[step_id] = features
+        preview.features["base" if step_id is None else step_id] = features
+    if base_of(design) is not None:
+        preview.status.setdefault("base", "ok")
+        for setting in base_of(design).settings:  # as the joint worked them out, or as they were set
+            preview.base_values[setting.name] = getattr(joint, setting.name, None)
     for step, _fields in checked.steps:
         if step["kind"] in FEATURE_KINDS and preview.status.get(step["id"]) == "ok" and not preview.features.get(step["id"]):
             preview.status[step["id"]] = "inactive"

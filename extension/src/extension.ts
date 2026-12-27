@@ -15,6 +15,7 @@ import * as vscode from "vscode";
 import { fixturePathForModule, moduleUriForFixture } from "./fixtures";
 import { expandWorkspaceFolder, runEnvironment, selectInterpreter, selectedInterpreter } from "./interpreter";
 import { JointModules } from "./jointModules";
+import { Joints } from "./joints";
 import { Logger, installConsoleCapture, resolveLogFilePath, shouldCaptureConsole } from "./log";
 import { ManagedEnvironment } from "./managedEnvironment";
 import { McpServer } from "./mcp";
@@ -38,11 +39,12 @@ declare const __JOINT_EDITOR_BUILD__: string;
 const BUILD = __JOINT_EDITOR_BUILD__;
 let jointModules: JointModules;
 let managed: ManagedEnvironment;
+let joints: Joints;
 let workspaceState: vscode.Memento;
 // Whether to select the Managed Environment as the workspace interpreter is
 // settled once a session, and never again once undone or declined for good.
 let interpreterChecked = false;
-const INTERPRETER_OFFER_KEY = "jointEditor.interpreterOffer";
+const INTERPRETER_OFFER_KEY = "jointEditorMas.interpreterOffer";
 let managedFailureShown = false;
 let extensionUri: vscode.Uri;
 const debounceTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -95,7 +97,7 @@ interface DragStep {
 let dragStep: DragStep | undefined;
 
 function config(resource: vscode.Uri): vscode.WorkspaceConfiguration {
-  return vscode.workspace.getConfiguration("jointEditor", resource);
+  return vscode.workspace.getConfiguration("jointEditorMas", resource);
 }
 
 function fixtureSuffix(resource: vscode.Uri): string {
@@ -165,7 +167,7 @@ async function startBridge(resource: vscode.Uri): Promise<PythonBridge> {
   // found none must not launch a browser of its own.
   const args = ["--host", VIEWER_HOST, "--port", String(port), "--no-browser"];
   const extraPaths = vscode.workspace
-    .getConfiguration("jointEditor", resource)
+    .getConfiguration("jointEditorMas", resource)
     .get<string[]>("extraPaths", [])
     .map((entry) => expandWorkspaceFolder(entry, resource));
   const env = { ...process.env };
@@ -274,12 +276,12 @@ async function installEnvironment(): Promise<void> {
     return;
   }
   const resource = vscode.workspace.workspaceFolders?.[0]?.uri;
-  const isCustom = vscode.workspace.getConfiguration("jointEditor", resource).get<string>("environment") === "custom";
+  const isCustom = vscode.workspace.getConfiguration("jointEditorMas", resource).get<string>("environment") === "custom";
   void vscode.window.showInformationMessage(
     (already
       ? 'Joint Editor\'s Python environment is already installed. "Rebuild Python Environment" starts it over.'
       : "Joint Editor's Python environment is installed.") +
-      (isCustom ? ' Joint Modules here do not use it: jointEditor.environment is set to "custom".' : ""),
+      (isCustom ? ' Joint Modules here do not use it: jointEditorMas.environment is set to "custom".' : ""),
   );
   if (resource && !isCustom) {
     void selectManaged(resource, pythonPath);
@@ -315,7 +317,7 @@ async function reportCustomInterpreter(state: "missing-package" | "unusable", py
     askedAbout.delete(pythonPath);
     // `onDidChangeConfiguration` restarts the bridge and Runs again.
     await vscode.workspace
-      .getConfiguration("jointEditor")
+      .getConfiguration("jointEditorMas")
       .update("environment", "managed", vscode.ConfigurationTarget.Workspace);
   } else if (picked === "Select Interpreter") {
     askedAbout.delete(pythonPath);
@@ -333,6 +335,9 @@ async function reportCustomInterpreter(state: "missing-package" | "unusable", py
  * checkout keeps it, and Undo is remembered for the workspace.
  */
 async function selectManaged(resource: vscode.Uri, managedPython: string): Promise<void> {
+  if (joints.isLooking(resource)) {
+    return; // not a file anyone works in
+  }
   if (interpreterChecked || workspaceState.get(INTERPRETER_OFFER_KEY) === "never") {
     return;
   }
@@ -512,25 +517,11 @@ async function pickTemplate(): Promise<string | undefined> {
  * Fixture regardless, and that refusal is what reaches the developer.
  */
 async function newJointAt(target: vscode.Uri, template?: string): Promise<void> {
-  let pythonPath: string;
-  try {
-    ({ pythonPath } = await pythonForRuns(target));
-  } catch {
-    return; // already reported
-  }
-
-  const args = ["new", target.fsPath, "--fixture-suffix", fixtureSuffix(target), ...(template ? ["--timeline", template] : [])];
-  const outcome = await runCli(pythonPath, args, path.dirname(target.fsPath));
-
-  if (outcome.code !== 0) {
-    const reason = outcome.stderr.trim().replace(/^error: /, "") || `exited with code ${outcome.code}`;
-    log.warn(`scaffolding failed: ${reason}`);
-    void vscode.window.showErrorMessage(`Joint Editor: ${reason}`);
+  const module = await createJoint(target, template ? ["--timeline", template] : []);
+  if (!module) {
     return;
   }
-
-  const [modulePath] = outcome.stdout.trim().split(/\r?\n/);
-  const document = await vscode.workspace.openTextDocument(vscode.Uri.file(modulePath));
+  const document = await vscode.workspace.openTextDocument(module);
   const editor = await vscode.window.showTextDocument(document);
   // Opened over the viewport, it makes way now, not once its first Run is back (`runIfJointModule`).
   if (viewer.coveredIn(editor.viewColumn)) {
@@ -538,8 +529,41 @@ async function newJointAt(target: vscode.Uri, template?: string): Promise<void> 
   }
 }
 
+/** Has `joint-editor new` write a joint at `target`; undefined once it was said why it could not. */
+async function createJoint(target: vscode.Uri, how: string[]): Promise<vscode.Uri | undefined> {
+  let pythonPath: string;
+  try {
+    ({ pythonPath } = await pythonForRuns(target));
+  } catch {
+    return undefined; // already reported
+  }
+
+  const args = ["new", target.fsPath, "--fixture-suffix", fixtureSuffix(target), ...how];
+  const outcome = await runCli(pythonPath, args, path.dirname(target.fsPath));
+
+  if (outcome.code !== 0) {
+    const reason = outcome.stderr.trim().replace(/^error: /, "") || `exited with code ${outcome.code}`;
+    log.warn(`scaffolding failed: ${reason}`);
+    void vscode.window.showErrorMessage(`Joint Editor: ${reason}`);
+    return undefined;
+  }
+
+  const [modulePath] = outcome.stdout.trim().split(/\r?\n/);
+  return vscode.Uri.file(modulePath);
+}
+
+/** Shows a joint without a tab for its code: known as one, Run, and the page brought up for it. */
+async function showJoint(document: vscode.TextDocument): Promise<void> {
+  await vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title: "Joint Editor: opening" }, async () => {
+    await jointModules.check(document, "", fixtureSuffix(document.uri)); // its Fixture beside it settles it
+    await triggerRun(document.uri, document.getText(), fixturePathForModule(document.uri, fixtureSuffix(document.uri)));
+    viewportOpened = true;
+    viewer.open();
+  });
+}
+
 /**
- * Shows the viewport unless `jointEditor.viewportLocation` says not to - a
+ * Shows the viewport unless `jointEditorMas.viewportLocation` says not to - a
  * webview of this extension's own, beside the code, that does not take the
  * focus from the developer typing (ADR-0017).
  */
@@ -805,6 +829,9 @@ function reportCursor(editor: vscode.TextEditor | undefined): void {
 
 async function triggerRun(moduleUri: vscode.Uri, moduleSource: string, fixturePath: string): Promise<void> {
   try {
+    if (lastRunUri?.toString() !== moduleUri.toString()) {
+      joints.opened(moduleUri);
+    }
     lastRunUri = moduleUri;
     const activeBridge = await ensureBridge(moduleUri);
     const fuseSeconds = config(moduleUri).get<number>("ghostFuseSeconds", 1);
@@ -922,21 +949,36 @@ export function activate(context: vscode.ExtensionContext): void {
     log.openFile(logFilePath);
   }
   log.info(`Joint Editor build ${BUILD}`);
-  diagnostics = vscode.languages.createDiagnosticCollection("jointEditor");
+  diagnostics = vscode.languages.createDiagnosticCollection("jointEditorMas");
   extensionUri = context.extensionUri;
   jointModules = new JointModules(log, extensionUri, context.extensionMode === vscode.ExtensionMode.Development);
   managed = new ManagedEnvironment(context.globalStorageUri, extensionUri, log);
   workspaceState = context.workspaceState;
-  originStatus = vscode.window.createStatusBarItem("jointEditor.compasTimber", vscode.StatusBarAlignment.Right, 100);
+  originStatus = vscode.window.createStatusBarItem("jointEditorMas.compasTimber", vscode.StatusBarAlignment.Right, 100);
   originStatus.name = "Joint Editor: compas_timber";
-  originStatus.command = "jointEditor.showLog";
+  originStatus.command = "jointEditorMas.showLog";
+  const button = vscode.window.createStatusBarItem("jointEditorMas.open", vscode.StatusBarAlignment.Left, 0);
+  button.text = "$(symbol-ruler) Joint editor";
+  button.tooltip = "Open the joint editor";
+  button.command = "jointEditorMas.open";
+  button.name = "Joint Editor";
+  button.show();
+  context.subscriptions.push(button);
   viewerServer = new ViewerServer(log);
+  joints = new Joints(
+    context,
+    { create: createJoint, askWhere, show: showJoint, changed: () => viewer.again() },
+    log,
+  );
   viewer = new ViewerPanel(extensionUri, viewerServer, log, async (cmd, body) => {
+    if (cmd === "joint") {
+      return joints.handle(body);
+    }
     if (!bridge) {
       throw new Error("joint-editor bridge is not running");
     }
     return bridge.panel(cmd, body);
-  });
+  }, () => joints.state());
   mcp = new McpServer(
     {
       agent: (cmd, body) =>
@@ -949,7 +991,7 @@ export function activate(context: vscode.ExtensionContext): void {
   // So any agent in the editor finds it without setup. VS Code before 1.101 has no MCP API.
   if (typeof vscode.lm?.registerMcpServerDefinitionProvider === "function") {
     context.subscriptions.push(
-      vscode.lm.registerMcpServerDefinitionProvider("jointEditor.mcp", {
+      vscode.lm.registerMcpServerDefinitionProvider("jointEditorMas.mcp", {
         onDidChangeMcpServerDefinitions: mcp.onDidStart,
         provideMcpServerDefinitions: () =>
           mcp.url ? [new vscode.McpHttpServerDefinition("Joint Editor", vscode.Uri.parse(mcp.url))] : [],
@@ -959,7 +1001,7 @@ export function activate(context: vscode.ExtensionContext): void {
   // Up from activation, not the first Run, so an agent that connects when its session starts
   // (Claude Code reading .mcp.json) finds it; tools say so when there is no bridge yet (ADR-0018).
   mcp
-    .start(vscode.workspace.getConfiguration("jointEditor").get<number>("mcpPort", 7457))
+    .start(vscode.workspace.getConfiguration("jointEditorMas").get<number>("mcpPort", 7458))
     .catch((error: Error) => log.error(`MCP server: ${error.message}`));
 
   // Before anything else this activation does, so that the console lines it
@@ -982,7 +1024,7 @@ export function activate(context: vscode.ExtensionContext): void {
   );
 
   context.subscriptions.push(
-    vscode.commands.registerCommand("jointEditor.showLog", () => {
+    vscode.commands.registerCommand("jointEditorMas.showLog", () => {
       log.show();
       const currentPath = log.logFilePath;
       if (currentPath) {
@@ -992,8 +1034,8 @@ export function activate(context: vscode.ExtensionContext): void {
   );
 
   context.subscriptions.push(
-    vscode.commands.registerCommand("jointEditor.installEnvironment", installEnvironment),
-    vscode.commands.registerCommand("jointEditor.rebuildEnvironment", async () => {
+    vscode.commands.registerCommand("jointEditorMas.installEnvironment", installEnvironment),
+    vscode.commands.registerCommand("jointEditorMas.rebuildEnvironment", async () => {
       // Its interpreter is about to be deleted out from under it.
       restartBridge();
       try {
@@ -1008,24 +1050,24 @@ export function activate(context: vscode.ExtensionContext): void {
 
   context.subscriptions.push(
     vscode.workspace.onDidChangeConfiguration((event) => {
-      if (["environment", "pythonPath", "extraPaths"].some((key) => event.affectsConfiguration(`jointEditor.${key}`))) {
+      if (["environment", "pythonPath", "extraPaths"].some((key) => event.affectsConfiguration(`jointEditorMas.${key}`))) {
         log.info("environment settings changed; restarting the bridge");
         restartBridge();
         rerunActive();
-      } else if (event.affectsConfiguration("jointEditor.expertMode")) {
+      } else if (event.affectsConfiguration("jointEditorMas.expertMode")) {
         rerunActive(); // the Run sends the panels a state, and the setting with it
       }
     }),
   );
 
   context.subscriptions.push(
-    vscode.commands.registerCommand("jointEditor.newJoint", async () => {
+    vscode.commands.registerCommand("jointEditorMas.newJoint", async () => {
       const target = await askWhere("Joint Editor: New Joint from Starter");
       if (target) {
         await newJointAt(target);
       }
     }),
-    vscode.commands.registerCommand("jointEditor.newTimelineJoint", async () => {
+    vscode.commands.registerCommand("jointEditorMas.newTimelineJoint", async () => {
       const template = await pickTemplate();
       const target = template && (await askWhere("Joint Editor: New Joint from Catalogue"));
       if (target) {
@@ -1035,7 +1077,7 @@ export function activate(context: vscode.ExtensionContext): void {
   );
 
   context.subscriptions.push(
-    vscode.commands.registerCommand("jointEditor.copyMcpUrl", async () => {
+    vscode.commands.registerCommand("jointEditorMas.copyMcpUrl", async () => {
       const url = await mcp.start();
       await vscode.env.clipboard.writeText(url);
       void vscode.window.showInformationMessage(`Copied ${url} - give it to your agent as an MCP server (HTTP).`);
@@ -1043,7 +1085,15 @@ export function activate(context: vscode.ExtensionContext): void {
   );
 
   context.subscriptions.push(
-    vscode.commands.registerCommand("jointEditor.openViewport", () => {
+    vscode.commands.registerCommand("jointEditorMas.open", async () => {
+      if (lastRunUri) {
+        viewportOpened = true;
+        viewer.open();
+      } else {
+        await joints.resume();
+      }
+    }),
+    vscode.commands.registerCommand("jointEditorMas.openViewport", () => {
       viewportOpened = true;
       viewer.open();
     }),

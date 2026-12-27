@@ -9,7 +9,7 @@
       <span>Description</span>
       <textarea class="jd-input" rows="2" :value="design.description" placeholder="What the joint does, for its docstring" @change="setDesign('description', ($event.target as HTMLTextAreaElement).value)" />
     </label>
-    <label class="jd-field">
+    <label class="jd-field jd-topology">
       <span>Topology</span>
       <select :value="design.topology" @change="setDesign('topology', ($event.target as HTMLSelectElement).value)">
         <option v-for="(label, key) in topologies" :key="key" :value="key">{{ label }}</option>
@@ -37,7 +37,7 @@
     <button class="jd-add-button jd-add-beam" title="Add a beam: it starts as a mirror of the first beam, from the other side of the joint" @click="send('add_beam')">
       <Plus class="size-4" /> Add a beam
     </button>
-    <p class="jd-hint">The beams themselves are the Fixture's, below. Moving one in the view only helps to look: the joint stays as it is.</p>
+    <p class="jd-hint jd-setup-hint">The beams themselves are the Fixture's, below. Moving one in the view only helps to look: the joint stays as it is.</p>
   </div>
 </template>
 

@@ -127,6 +127,46 @@ export interface BridgeState {
   view: Omit<DesignerState, "design" | "selected" | "beam" | "canUndo" | "canRedo"> | null;
   fixtures: { list: FixtureRow[]; chosen: string | null; form: FixtureForm | null };
   trials: Trials;
+  library: Existing[];
+}
+
+/** One number, switch or choice of an existing joint. */
+export interface Setting {
+  name: string;
+  label: string;
+  help: string;
+  kind: "length" | "angle" | "number" | "bool" | "choice";
+  min: number | null;
+  max: number | null;
+  default: number | boolean | string | null;
+  options: string[];
+  value: number | boolean | string | null;
+  /** Set here; else the joint works it out from the beams */
+  given: boolean;
+}
+
+export interface Base {
+  joint: string;
+  title: string;
+  help: string;
+  settings: Setting[];
+  processings: { id: string; beam: string; kind: string; label: string }[];
+  error: string | null;
+}
+
+/** An existing joint in the list. */
+export interface Existing {
+  joint: string;
+  title: string;
+  topology: string;
+  help: string;
+}
+
+/** The open file, as VS Code has it (extension/src/joints.ts). */
+export interface OpenFile {
+  looking: boolean;
+  path: string | null;
+  mine: { path: string; name: string }[];
 }
 
 /** What the timeline's panels draw: the design, and what it came to on the Fixture. */
@@ -155,7 +195,9 @@ export interface DesignerState {
   /** The measured distances, as dimensions in the view (none while their layer is hidden) */
   dimensions: Dimension[];
   /** The selected step's BTLx processings: their values, as a carpenter reads them */
-  machining: { beam: string; kind: string; values: [string, string][] }[];
+  machining: { beam: string; kind: string; label: string; cuts: boolean; values: [string, string, string][] }[];
+  /** The joint of compas_timber this one starts from, if it does */
+  base: Base | null;
   vocabulary: {
     stepKinds: Record<string, StepKind>;
     parameterKinds: Record<string, string>;
@@ -191,9 +233,10 @@ export const designer = reactive<{
   picking: Picking | null;
   /** Why the last action was not done, in words */
   notice: string | null;
-  /** The `jointEditor.expertMode` setting: whether the No-code / Expert switch is offered */
+  /** The `jointEditorMas.expertMode` setting: whether the No-code / Expert switch is offered */
   expertMode: boolean;
-}>({ bridge: null, state: null, version: 0, picking: null, notice: null, expertMode: false });
+  file: OpenFile;
+}>({ bridge: null, state: null, version: 0, picking: null, notice: null, expertMode: false, file: { looking: false, path: null, mine: [] } });
 
 /** Takes a state from the bridge, or forgets the last one. */
 export function receive(next: BridgeState | null): void {
@@ -242,6 +285,16 @@ export async function send(action: string, data?: unknown): Promise<Answer | nul
   } catch (error) {
     if (!QUIET.has(action)) designer.notice = error instanceof Error ? error.message : String(error);
     return null;
+  }
+}
+
+/** Asks VS Code for another joint: an existing one, one's own, or a new one. */
+export async function ask(action: "look" | "scratch" | "own" | "open", value?: string): Promise<void> {
+  const host = (window as { jointEditorHost?: Host }).jointEditorHost;
+  try {
+    await host?.request("joint", { action, value });
+  } catch (error) {
+    designer.notice = error instanceof Error ? error.message : String(error);
   }
 }
 

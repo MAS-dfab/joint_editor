@@ -30,6 +30,7 @@ PLANE_COLOR = "#2a78d6"
 #: A quad's faces, both ways round: seen from either side
 TWO_SIDED = [[0, 1, 2, 3], [3, 2, 1, 0]]
 SELECTED_COLOR = "#eb6834"
+REMOVED_COLOR = "#ff1493"
 SIDE_COLOR = "#eda100"
 HOVER_COLOR = "#00a5c8"
 
@@ -87,6 +88,25 @@ def feature_mesh(feature, beam):
         return None
     vertices, faces = volume.to_vertices_and_faces()
     return to_viewer(Mesh.from_vertices_and_faces([Point(*v) for v in vertices], faces))
+
+
+def removed_meshes(feature, beam):
+    """The wood a feature takes from the uncut `beam`, as Meshes in viewer units; none if it takes nothing or fails."""
+    blank = Brep.from_box(beam.blank.transformed(beam.transformation_to_local()))
+    try:
+        left = feature.apply(blank.copy(), beam)
+        waste = [blank]
+        for solid in left if isinstance(left, (list, tuple)) else [left]:
+            waste = [rest for piece in waste for rest in Brep.from_boolean_difference(piece, solid)]
+    except Exception:
+        return []
+    meshes = []
+    for piece in waste:
+        if abs(piece.volume) < 500:  # mm3: a cut just past the end, by compas_timber's own tolerance
+            continue
+        mesh = piece.transformed(beam.modeltransformation).to_viewmesh()
+        meshes.append(to_viewer(mesh[0] if isinstance(mesh, tuple) else mesh))
+    return meshes
 
 
 def plane_mesh(plane, size, around=None):

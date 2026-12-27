@@ -31,7 +31,7 @@ const SNAPSHOT_TIMEOUT_MS = 15_000;
  * What the webview may ask of the bridge: the overlay's poll and interactions, and the actions of
  * the panels around the view (`webview/timeline`).
  */
-const PANEL_COMMANDS = ["panel", "panel_event", "timeline"] as const;
+const PANEL_COMMANDS = ["panel", "panel_event", "timeline", "joint"] as const;
 export type PanelCommand = (typeof PANEL_COMMANDS)[number];
 
 /**
@@ -119,11 +119,14 @@ export class ViewerPanel implements vscode.Disposable {
   private nextSnapshot = 0;
   private readonly snapshots = new Map<number, (reply: { png?: string; error?: string }) => void>();
 
+  private last: unknown;
+
   constructor(
     private readonly extensionUri: vscode.Uri,
     private readonly server: ViewerServer,
     private readonly log: Logger,
     private readonly relay: (cmd: PanelCommand, body: Record<string, unknown>) => Promise<unknown>,
+    private readonly file: () => unknown,
   ) {
     server.onFrame = (bytes) => this.post({ type: "dispatch", bytes: exactBuffer(bytes) });
   }
@@ -145,7 +148,7 @@ export class ViewerPanel implements vscode.Disposable {
     }
     const media = vscode.Uri.joinPath(this.extensionUri, "media");
     const panel = vscode.window.createWebviewPanel(
-      "jointEditor.viewport",
+      "jointEditorMas.viewport",
       "Joint Editor",
       { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true },
       { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [media] },
@@ -191,12 +194,21 @@ export class ViewerPanel implements vscode.Disposable {
    * kept: the page asks for it when it opens.
    */
   showTimeline(state: unknown): void {
-    const expertMode = vscode.workspace.getConfiguration("jointEditor").get<boolean>("expertMode", false);
-    this.post({ type: "timeline", state, expertMode });
+    const expertMode = vscode.workspace.getConfiguration("jointEditorMas").get<boolean>("expertMode", false);
+    this.last = state;
+    this.post({ type: "timeline", state, expertMode, file: this.file() });
+  }
+
+  /** Sends the panels what they have again, once what `file` says has changed. */
+  again(): void {
+    if (this.last !== undefined) {
+      this.showTimeline(this.last);
+    }
   }
 
   /** Empties the scene, along with the replay a reopened webview would be filled from. */
   reset(): void {
+    this.last = undefined;
     this.server.clear();
     this.post({ type: "reset" });
   }

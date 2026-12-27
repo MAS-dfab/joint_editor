@@ -1,0 +1,226 @@
+/* This fork's look and what it leaves out, over Chen's styles rather than in them, so that his can still be merged. */
+
+@import "@fontsource/roboto-mono/latin-400.css";
+@import "@fontsource/roboto-mono/latin-500.css";
+
+html:root {
+  --je-surface: #ffffff;
+  --je-border: #ddd6cd;
+  --je-bar: #ffffff;
+  --je-bar-border: #ddd6cd;
+  --je-bar-text: #4a4038;
+  --je-text: #2a2420;
+  --je-muted: #7d7168;
+  --je-control: #f6f3ef;
+  --je-track: #e8e2da;
+  --je-on: #8b4513;
+  --je-on-text: #ffffff;
+  --je-ok: #7b9a5b;
+  --je-warn: #b57a00;
+  --je-bad: #c62828;
+  --je-idle: #b5aaa0;
+  --je-font: "Roboto Mono", ui-monospace, monospace;
+  --je-mono: "Roboto Mono", ui-monospace, monospace;
+  --je-shadow: none;
+}
+
+/* Left out: how the lines of code are analysed, sections, labels, the blank, and the bar along the bottom. */
+.je-toolbar .je-choice:has([aria-label="Analysis"]),
+.je-toolbar-plugins,
+.je-toolbar .je-toggle:has([aria-label="Beam roles"]),
+.je-toolbar .je-toggle:has([aria-label="Features"]),
+.je-toolbar .je-choice .je-label,
+.je-toolbar .je-segment:nth-child(2),
+.je-status {
+  display: none !important;
+}
+
+html .je-toolbar {
+  left: auto;
+  right: 12px;
+  transform: none;
+}
+
+html .je-toolbar [aria-label="Reference sides"] {
+  width: auto;
+  gap: 6px;
+  padding: 0 8px;
+}
+
+html .je-toolbar [aria-label="Reference sides"]::after {
+  content: "reference sides";
+}
+
+.jd-dock {
+  bottom: 12px;
+}
+
+.jd-column {
+  top: 60px;
+  bottom: calc(20px + var(--je-dock, 0px));
+}
+
+.jd-column-right {
+  width: 330px;
+}
+
+.jd-panel,
+.jd-panel code,
+.jd-theme select {
+  font-size: 12px;
+}
+
+.jd-theme select,
+.jd-input,
+.jd-button,
+.jd-fixture,
+.jd-box-panel,
+.jd-dock,
+.jd-step,
+html .je-toolbar {
+  border-radius: 3px !important;
+}
+
+/* ---- Which joint ---- */
+
+.jd-bar {
+  position: fixed;
+  z-index: 1102;
+  top: 12px;
+  left: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.jd-bar-joint {
+  width: 290px;
+  height: 40px;
+  border: 1px solid var(--je-border);
+  background: var(--je-surface);
+  color: var(--je-text);
+  padding: 0 10px;
+  font: inherit;
+  font-weight: 500;
+}
+
+.jd-bar .jd-button {
+  height: 32px;
+}
+
+.jd-bar-topology {
+  border: 1px solid var(--je-border);
+}
+
+.jd-bar-topology button {
+  min-width: 34px;
+}
+
+.jd-segments button.jd-picked {
+  border-color: var(--je-on);
+}
+
+/* ---- An existing joint's numbers ---- */
+
+.jd-setting {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border-top: 1px solid var(--je-border);
+  padding-top: 8px;
+}
+
+.jd-setting p,
+.jd-value-help {
+  margin: 0;
+  color: var(--je-muted);
+  font-size: 11px;
+}
+
+.jd-setting-head {
+  display: flex;
+  justify-content: space-between;
+}
+
+.jd-setting-head strong {
+  font-weight: 500;
+}
+
+.jd-auto {
+  color: var(--je-muted);
+  font-size: 11px;
+}
+
+.jd-link {
+  border: none;
+  background: none;
+  color: var(--je-on);
+  padding: 0;
+  font: inherit;
+  font-size: 11px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.jd-setting input[type="range"],
+.jd-slider input[type="range"] {
+  min-width: 0;
+  accent-color: var(--je-on);
+}
+
+.jd-number {
+  width: 62px !important;
+  text-align: right;
+}
+
+.jd-setting .jd-unit {
+  width: 18px;
+}
+
+/* ---- Processings ---- */
+
+.jd-base-step {
+  --jd-category: #a79c92;
+  background: #f3f0ec;
+  color: #6d635b;
+  cursor: pointer;
+}
+
+.jd-step.jd-selected {
+  border-color: #ff1493;
+  box-shadow: 0 0 0 1px #ff1493;
+}
+
+.jd-machining dl {
+  grid-template-columns: 1fr auto;
+  gap: 2px 10px;
+}
+
+.jd-machining dt {
+  color: var(--je-text);
+}
+
+.jd-machining dd {
+  font-family: var(--je-mono);
+  text-align: right;
+}
+
+.jd-machining .jd-value-help {
+  grid-column: 1 / -1;
+  margin-bottom: 5px;
+  text-align: left;
+}
+
+/* ---- Left out for now: rolling back, conditions, more than two beams, who faces whom ---- */
+
+#openObjectBar,
+.jd-marker-end,
+.jd-add-beam,
+.jd-panel .jd-only-if,
+.jd-panel .jd-roll-back,
+.jd-panel .jd-beam .jd-field,
+.jd-panel .jd-topology,
+.jd-panel .jd-setup-hint {
+  display: none !important;
+}

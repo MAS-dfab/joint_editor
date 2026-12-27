@@ -1,0 +1,146 @@
+from __future__ import annotations
+
+import importlib.util
+
+import pytest
+from compas_timber import connections
+from compas_timber.model import TimberModel
+
+from joint_editor.fixture_file import own_fixtures
+from joint_editor.fixture_file import read_timeline
+from joint_editor.starter import scaffold_like
+from joint_editor.starter import scaffold_timeline
+from joint_editor.stock import stock_fixture
+from joint_editor.timeline.design import new_step
+from joint_editor.timeline.edits import EditError
+from joint_editor.timeline.edits import edited
+from joint_editor.timeline.library import LIBRARY
+from joint_editor.timeline.templates import template
+from joint_editor.timeline.view import view
+
+
+def fixture_of(joint, tmp_path):
+    base = LIBRARY[joint]
+    path, fixture = scaffold_timeline(tmp_path / "opened.py", f"existing:{joint}")
+    own = own_fixtures(fixture)
+    return path, (own[0].fixture if own else stock_fixture(f"TOPO_{base.topology}"))
+
+
+def with_a_hole(design):
+    step = new_step("drilling", design)
+    step["fields"].update(length="400", diameter="12")
+    design["steps"].append(step)
+    return step
+
+
+def made_outside(path, fixture, tmp_path):
+    """The class as a script would use it: imported from its file, on fresh beams."""
+    spec = importlib.util.spec_from_file_location(path.stem, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    cls = next(c for n, c in vars(module).items() if isinstance(c, type) and c.__module__ == path.stem)
+    model, beams = TimberModel(), [one.to_beam() for one in fixture.beams]
+    for beam in beams:
+        model.add_element(beam)
+    joint = cls.create(model, *beams)
+    return joint, beams, model.process_joinery()
+
+
+@pytest.mark.parametrize("joint", LIBRARY)
+def test_what_the_list_says_is_what_the_joint_has(joint):
+    base, cls = LIBRARY[joint], getattr(connections, joint)
+    assert connections.JointTopology.get_name(cls.SUPPORTED_TOPOLOGY) == f"TOPO_{base.topology}"
+    assert all(hasattr(cls, name) == base.names_beams for name in ("main_beam", "cross_beam"))
+    sides = ("main_beam_ref_side_index", "cross_beam_ref_side_index")
+    assert all(hasattr(cls, name) == base.names_sides for name in sides)
+
+
+@pytest.mark.parametrize("joint", LIBRARY)
+def test_opens_with_every_processing_and_the_wood_it_takes(joint, tmp_path):
+    _, fixture = fixture_of(joint, tmp_path)
+    design = template(f"existing:{joint}")
+    seen = view(design, fixture, None)
+    assert seen.state["error"] is None
+    base = seen.state["base"]
+    assert base["error"] is None
+    assert base["processings"]
+    for one in base["processings"]:
+        chosen = view(design, fixture, one["id"])
+        (row,) = chosen.state["machining"]
+        unexplained = [name for name, _, text in row["values"] if not text]
+        assert unexplained == [], (one["kind"], unexplained)
+        assert chosen.marks, one
+
+
+@pytest.mark.parametrize("joint", LIBRARY)
+def test_every_setting_can_be_set(joint, tmp_path):
+    _, fixture = fixture_of(joint, tmp_path)
+    design = template(f"existing:{joint}")
+    for one in view(design, fixture, None).state["base"]["settings"]:
+        value = one["value"]
+        if value is None:
+            value = one["options"][0] if one["options"] else one["min"] or 1
+        after, _ = edited(design, "set_base_value", {"name": one["name"], "value": value})
+        seen = view(after, fixture, None)
+        assert seen.state["error"] is None, one["name"]
+        now = next(s for s in seen.state["base"]["settings"] if s["name"] == one["name"])
+        assert now["given"]
+
+
+@pytest.mark.parametrize("joint", LIBRARY)
+def test_starting_from_it_adds_after_its_own_processings(joint, tmp_path):
+    path, fixture = fixture_of(joint, tmp_path)
+    design = template(f"existing:{joint}")
+    before = view(design, fixture, None).state["base"]["processings"]
+    step = with_a_hole(design)
+    seen = view(design, fixture, step["id"])
+    assert seen.state["status"][step["id"]] == "ok", seen.state["errors"]
+    assert seen.state["base"]["processings"] == before
+    assert [row["kind"] for row in seen.state["machining"]] == ["Drilling"]
+
+    from joint_editor.timeline.codegen import generate  # noqa: PLC0415
+
+    path.write_text(generate(design).source, encoding="utf-8")
+    made, beams, errors = made_outside(path, fixture, tmp_path)
+    assert isinstance(made, getattr(connections, joint))
+    assert not errors
+    assert "Drilling" in [feature.PROCESSING_NAME for feature in beams[1].features]
+    assert sum(len(beam.features) for beam in beams) == len(before) + 1
+
+
+def test_a_number_can_be_set_and_left_to_the_joint_again():
+    design = template("existing:TTenonMortiseJoint")
+    after, _ = edited(design, "set_base_value", {"name": "width", "value": "25"})
+    assert after["base"]["values"] == {"width": 25.0}
+    after, _ = edited(after, "set_base_value", {"name": "width", "value": None})
+    assert after["base"]["values"] == {}
+    with pytest.raises(EditError, match="not a number"):
+        edited(design, "set_base_value", {"name": "width", "value": "wide"})
+
+
+def test_a_set_number_and_a_parameter_of_ones_own_are_saved_with_the_joint(tmp_path):
+    path, fixture = fixture_of("TTenonMortiseJoint", tmp_path)
+    design = template("existing:TTenonMortiseJoint")
+    design["base"]["values"]["width"] = 25.0
+    design, _ = edited(design, "add_parameter", {"kind": "length"})
+    design["parameters"][0].update(name="pin", expression="14")
+    with_a_hole(design)["fields"]["diameter"] = "pin"
+
+    from joint_editor.timeline.codegen import generate  # noqa: PLC0415
+
+    path.write_text(generate(design).source, encoding="utf-8")
+    made, _, errors = made_outside(path, fixture, tmp_path)
+    assert not errors
+    data = made.__data__
+    assert (data["width"], data["pin"]) == (25.0, 14.0)
+    again = type(made).__from_data__(data)
+    assert (again.width, again.pin) == (25.0, 14.0)
+
+
+def test_a_copy_takes_the_numbers_and_the_beams(tmp_path):
+    path, fixture = scaffold_timeline(tmp_path / "seen.py", "existing:TStepJoint")
+    copied, its_fixture = scaffold_like(tmp_path / "my_step.py", path)
+    design = read_timeline(its_fixture)
+    assert (design["name"], design["base"]["joint"]) == ("MyStepJoint", "TStepJoint")
+    assert "class MyStepJoint(TStepJoint)" in copied.read_text()
+    assert [one.name for one in own_fixtures(its_fixture)] == [one.name for one in own_fixtures(fixture)]

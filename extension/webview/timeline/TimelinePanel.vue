@@ -4,7 +4,7 @@
       <button class="jd-tool" title="Undo (Ctrl+Z)" :disabled="!state.canUndo" @click="send('undo')"><Undo2 class="size-4" /></button>
       <button class="jd-tool" title="Redo (Ctrl+Y)" :disabled="!state.canRedo" @click="send('redo')"><Redo2 class="size-4" /></button>
     </div>
-    <div class="jd-timeline-add">
+    <div v-if="!designer.file.looking" class="jd-timeline-add">
       <button ref="addButton" class="jd-add-button" :aria-expanded="adding" :title="state.beam ? `Add a step to ${state.beam}` : 'Add a step'" @click="toggleMenu">
         <Plus class="size-4" />
       </button>
@@ -16,7 +16,7 @@
       <div v-if="adding" class="jd-theme jd-add-menu jd-catalogue" role="menu" :style="menuStyle" @keydown.escape="adding = false">
         <label class="jd-catalogue-search">
           <Search class="size-4" />
-          <input ref="search" v-model="query" placeholder="Find a step: cut, plane, distance…" aria-label="Find a step" @keydown.enter="addFirst" />
+          <input ref="search" v-model="query" placeholder="Find: cut, lap, hole…" aria-label="Find a processing" @keydown.enter="addFirst" />
         </label>
         <div class="jd-catalogue-columns">
           <section v-for="category in shown" :key="category.key" :style="{ '--jd-category': CATEGORY_COLORS[category.key] }">
@@ -54,6 +54,22 @@
       @drop.prevent="drop"
       @click.self="send('select', null)"
     >
+      <li
+        v-for="(one, index) in state.base?.processings ?? []"
+        :key="one.id"
+        class="jd-step jd-base-step"
+        :class="{ 'jd-selected': one.id === state.selected }"
+        title="Comes with the joint. Click to see the wood it takes."
+        @click="send('select', { id: one.id === state.selected ? null : one.id })"
+      >
+        <div class="jd-card-head">
+          <span class="jd-step-number">{{ index + 1 }}</span>
+          <span class="jd-step-label">{{ one.label }}</span>
+        </div>
+        <div class="jd-card-body">
+          <span class="jd-card-beam"><span class="jd-swatch" :style="{ background: roleColor(one.beam) }" />{{ one.beam }}</span>
+        </div>
+      </li>
       <template v-for="(step, index) in steps" :key="step.id">
         <li v-if="gap === index && dragging" class="jd-gap" aria-hidden="true" />
         <li v-if="markerAt === index" class="jd-marker" draggable="true" title="Timeline marker: steps after it are rolled back. Drag it." @dragstart="dragStart($event, 'marker')" @dragend="dragEnd" />
@@ -73,7 +89,7 @@
           @drop.prevent.stop="drop"
         >
           <div class="jd-card-head">
-            <span class="jd-step-number">{{ index + 1 }}</span>
+            <span class="jd-step-number">{{ (state.base?.processings.length ?? 0) + index + 1 }}</span>
             <component :is="STEP_ICONS[step.kind]" class="size-4 jd-card-icon" />
             <span class="jd-step-label">{{ step.label }}</span>
             <TriangleAlert v-if="status(step) === 'error'" class="size-3.5 jd-step-alert" />
@@ -94,9 +110,10 @@
         </li>
       </template>
       <li v-if="gap === steps.length && dragging" class="jd-gap" aria-hidden="true" />
-      <li v-if="markerAt === null" class="jd-marker jd-marker-end" draggable="true" title="Timeline marker: drag it back to roll back the steps after it" @dragstart="dragStart($event, 'marker')" @dragend="dragEnd" />
+      <li v-if="markerAt === null && steps.length" class="jd-marker jd-marker-end" draggable="true" title="Timeline marker: drag it back to roll back the steps after it" @dragstart="dragStart($event, 'marker')" @dragend="dragEnd" />
       <li v-if="!steps.length" class="jd-empty">
-        Click a beam and add a step with + : planes and points to build on, measurements, then the cuts, laps and pockets that use them.
+        <template v-if="designer.file.looking">Click a processing to see the wood it takes and its numbers.</template>
+        <template v-else>Click a beam, then + to add a processing to it.</template>
       </li>
     </ol>
   </section>
@@ -140,11 +157,11 @@ const catalogue = computed(() => {
   });
 });
 
-/** With a beam chosen, what can be done to it comes first; the rest is a click or a search away. */
+/** What can be done to a beam comes first; planes and measurements are a click or a search away. */
 const everything = ref(false);
 const shown = computed(() => {
-  if (!state.value?.beam || everything.value || query.value.trim()) return catalogue.value;
-  return catalogue.value.filter((category) => category.kinds.some((kind) => kind.fields.some((field) => field.key === "beam"))).reverse();
+  if (everything.value || query.value.trim()) return catalogue.value;
+  return catalogue.value.filter((category) => ["processing", "beams"].includes(category.key)).reverse();
 });
 
 const pointedKind = computed(() => (pointed.value ? state.value?.vocabulary.stepKinds[pointed.value] : null));

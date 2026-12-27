@@ -27,8 +27,11 @@ from joint_editor.starter import InvalidModuleNameError
 from joint_editor.starter import StarterExistsError
 from joint_editor.starter import fixture_path_for
 from joint_editor.starter import scaffold
+from joint_editor.starter import scaffold_like
 from joint_editor.starter import scaffold_timeline
 from joint_editor.stock import choose_fixture
+from joint_editor.timeline import templates
+from joint_editor.timeline.library import catalogue
 from joint_editor.timeline.templates import TEMPLATES
 from joint_editor.viewport import DEFAULT_HOST
 from joint_editor.viewport import DEFAULT_PORT
@@ -127,11 +130,13 @@ def _templates() -> int:
 
 def _new(args: argparse.Namespace) -> int:
     try:
-        if args.timeline is not None:
+        if args.like is not None:
+            paths = scaffold_like(args.module, args.like, fixture_suffix=args.fixture_suffix)
+        elif args.timeline is not None:
             paths = scaffold_timeline(args.module, args.timeline, fixture_suffix=args.fixture_suffix)
         else:
             paths = scaffold(args.module, fixture_suffix=args.fixture_suffix)
-    except (InvalidModuleNameError, StarterExistsError) as exc:
+    except (InvalidModuleNameError, StarterExistsError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 
@@ -191,9 +196,11 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     new_parser.add_argument(
         "--timeline",
-        choices=list(TEMPLATES),
+        choices=templates.keys(),
         help="Start from this template and edit it on the timeline, instead of from the Starter.",
     )
+    new_parser.add_argument("--like", type=Path, help="Copy this Joint Module, which has a timeline.")
+    subparsers.add_parser("library", help="List the joints of compas_timber one can start from, as JSON.")
     subparsers.add_parser("templates", help="List the timeline's templates, as JSON.")
 
     args = parser.parse_args(argv)
@@ -206,6 +213,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _new(args)
     if args.command == "templates":
         return _templates()
+    if args.command == "library":
+        print(json.dumps(catalogue()))
+        return 0
 
     return 0
 

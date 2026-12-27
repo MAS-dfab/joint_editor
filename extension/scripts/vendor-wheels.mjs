@@ -14,7 +14,7 @@
  * two wheels that come out are the two that ship.
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -62,7 +62,7 @@ if (existsSync(uvGitignore)) {
 // Dev-only dependencies stay out: nothing in a Run needs pytest.
 const exported = spawnSync(
   "uv",
-  ["export", "--frozen", "--no-dev", "--no-emit-workspace", "--output-file", join(vendorDir, "requirements.txt")],
+  ["export", "--frozen", "--no-dev", "--no-emit-workspace", "--no-emit-package", "compas-timber", "--output-file", join(vendorDir, "requirements.txt")],
   { cwd: repoRoot, stdio: ["ignore", "ignore", "inherit"] },
 );
 if (exported.status !== 0) {
@@ -71,9 +71,17 @@ if (exported.status !== 0) {
 }
 writeFileSync(join(vendorDir, "environment.json"), JSON.stringify({ python }, null, 2) + "\n");
 
+// Our own compas_timber, on no index: it travels as a wheel like the two above (MAS.md).
+const own = readdirSync(join(repoRoot, "wheels")).filter((name) => /^compas_timber-.*\.whl$/.test(name));
+if (own.length !== 1) {
+  console.error(`\nexpected one compas_timber in wheels/, found ${own.length}`);
+  process.exit(1);
+}
+copyFileSync(join(repoRoot, "wheels", own[0]), join(vendorDir, own[0]));
+
 const wheels = readdirSync(vendorDir).filter((name) => name.endsWith(".whl"));
-if (wheels.length !== packages.length) {
-  console.error(`\nexpected ${packages.length} wheels in vendor/, found ${wheels.length}: ${wheels.join(", ")}`);
+if (wheels.length !== packages.length + 1) {
+  console.error(`\nexpected ${packages.length + 1} wheels in vendor/, found ${wheels.length}: ${wheels.join(", ")}`);
   process.exit(1);
 }
 console.log(`vendored ${wheels.join(", ")}`);

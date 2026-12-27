@@ -336,7 +336,7 @@ STEP_KINDS = {
         ],
     },
     "drilling": {
-        "label": "Drilling",
+        "label": "Hole",
         "category": "processing",
         "help": "A hole drilled into a beam: along a direction, centred on a point.",
         "fields": [

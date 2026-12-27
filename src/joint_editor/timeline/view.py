@@ -34,11 +34,14 @@ from joint_editor.timeline.design import PARAMETER_KINDS
 from joint_editor.timeline.design import SIDES
 from joint_editor.timeline.design import STEP_KINDS
 from joint_editor.timeline.design import TOPOLOGIES
+from joint_editor.timeline.design import base_of
 from joint_editor.timeline.design import references
 from joint_editor.timeline.design import side_index
 from joint_editor.timeline.design import side_of
 from joint_editor.timeline.expressions import FUNCTIONS
 from joint_editor.timeline.expressions import MEASUREMENTS
+from joint_editor.timeline.library import PROCESSINGS
+from joint_editor.timeline.library import explain
 from joint_editor.timeline.runtime import run
 
 if TYPE_CHECKING:
@@ -126,6 +129,7 @@ class _Scene:
         self.design = on_fixture(design, fixture)
         self.generated = generate(self.design, until_marker=True)
         self.preview = run(self.generated, self.design)
+        self._removed: dict[int, list] = {}
         self.joint: Joint | None = self.preview.joint
         self.location: Point | None
         try:
@@ -164,6 +168,7 @@ class _Scene:
             "uses": self._uses(),
             "dimensions": self._dimensions(selected),
             "machining": self._machining(selected),
+            "base": self._base(),
             "anchors": {
                 step_id: {
                     "kind": getattr(anchor.kind, "name", str(anchor.kind)),
@@ -196,16 +201,60 @@ class _Scene:
             found[step["id"]] = list(dict.fromkeys(names))
         return found
 
+    def _base(self) -> dict | None:
+        """The joint of compas_timber this one starts from: its numbers, and its processings one by one."""
+        base = base_of(self.design)
+        if base is None:
+            return None
+        given = self.design["base"].get("values", {})
+        settings = []
+        for one in base.settings:
+            value = given.get(one.name, self.preview.base_values.get(one.name, one.default))
+            shown = value if value is None or isinstance(value, (bool, str)) else round(float(value), 2)
+            settings.append({**one.data(), "value": shown, "given": one.name in given})
+        processings = [
+            {
+                "id": f"base:{index}",
+                "beam": beam.name,
+                "kind": display.feature_kind(feature),
+                "label": PROCESSINGS.get(display.feature_kind(feature), display.feature_kind(feature)),
+            }
+            for index, (beam, feature) in enumerate(self.preview.features.get("base", []))
+        ]
+        return {
+            "joint": base.joint,
+            "title": base.title,
+            "help": base.help,
+            "settings": settings,
+            "processings": processings,
+            "error": self.preview.errors.get("base"),
+        }
+
+    def _features_of(self, selected: str | None) -> list:
+        """The processings of a step, or the one of the joint started from that ``base:<number>`` says."""
+        if not selected:
+            return []
+        if not selected.startswith("base:"):
+            return self.preview.features.get(selected, [])
+        index, made = int(selected[5:]), self.preview.features.get("base", [])
+        return made[index : index + 1]
+
     def _machining(self, selected: str | None) -> list[dict]:
         """The selected step's BTLx processings, value by value, as a machine gets them."""
         rows = []
-        for beam, feature in self.preview.features.get(selected, []) if selected else []:
+        for beam, feature in self._features_of(selected):
             try:
                 values = feature.params.as_dict()
             except Exception:  # noqa: BLE001, S112 - a processing that cannot say its values is left out
                 continue
-            shown = [[name, _machine_value(value)] for name, value in values.items()]
-            rows.append({"beam": beam.name, "kind": display.feature_kind(feature), "values": shown})
+            kind = display.feature_kind(feature)
+            shown = [
+                [name, _machine_value(value), explain(kind, name)]
+                for name, value in values.items()
+                if name != "MachiningLimits"
+            ]
+            row = {"beam": beam.name, "kind": kind, "label": PROCESSINGS.get(kind, kind), "values": shown}
+            rows.append({**row, "cuts": bool(self._wood(feature, beam))})
         return rows
 
     def _shown_steps(self) -> list[dict]:
@@ -238,29 +287,35 @@ class _Scene:
             if chosen:
                 marks.extend(self._removed_by(step_id))
                 marks.extend(self._named_by(step))
+        if selected and selected.startswith("base:"):
+            marks.extend(self._removed_by(selected))
         return marks
 
     def _removed_by(self, step_id: str) -> list[TimelineMark]:
         marks = []
-        for beam, feature in self.preview.features.get(step_id, []):
-            mesh = display.feature_mesh(feature, beam)
-            if mesh is not None:
-                kind = display.feature_kind(feature)
-                color = display.FEATURE_COLORS.get(kind, (kind, display.SELECTED_COLOR))[1]
-                marks.append(TimelineMark(mesh, color, 0.55))
+        for beam, feature in self._features_of(step_id):
+            meshes = self._wood(feature, beam)
+            if not meshes and (plane := display.feature_mesh(feature, beam)) is not None:
+                meshes = [plane]  # a cut where the beam ends already: show where it is
+            marks.extend(TimelineMark(mesh, display.REMOVED_COLOR, 0.55) for mesh in meshes)
         return marks
 
+    def _wood(self, feature: Any, beam: Any) -> list:
+        """The wood `feature` takes, worked out once: it is drawn, and the panel says if there is none."""
+        if id(feature) not in self._removed:
+            self._removed[id(feature)] = display.removed_meshes(feature, beam)
+        return self._removed[id(feature)]
+
     def _named_by(self, step: dict) -> list[TimelineMark]:
-        """The sides, axes and beam points the selected step's fields name."""
+        """The points the selected step's fields name."""
         named = []
         for spec in STEP_KINDS.get(step["kind"], {"fields": []})["fields"]:
             value = step["fields"].get(spec.key)
             if not isinstance(value, str) or not value:
                 continue
-            if spec.type in REFERENCE_TYPES and not value.startswith("@"):  # an earlier step's is drawn already
+            # Only points: a side or an axis is shown while the pointer is on its field, and would cover the wood taken.
+            if spec.type in REFERENCE_TYPES and (value == JOINT or value.endswith(tuple(BEAM_POINTS))):
                 named.append(value)
-            elif spec.type == "side" and value in LONG_SIDES and step["fields"].get("beam") in self.design["roles"]:
-                named.append(f"{step['fields']['beam']}.{value}")
         found = [(ref, self.geometry(ref)) for ref in dict.fromkeys(named)]
         return [TimelineMark(geometry, display.SIDE_COLOR, 0.6, ref) for ref, geometry in found if geometry is not None]
 

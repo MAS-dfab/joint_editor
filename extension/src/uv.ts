@@ -102,7 +102,7 @@ export async function ensureUv(storage: vscode.Uri, log: Logger): Promise<string
   if (!asset) {
     throw new Error(
       `there is no uv build for ${process.platform}-${process.arch}, so Joint Editor cannot set up its environment ` +
-        `here. Set jointEditor.environment to "custom" and point jointEditor.pythonPath at an interpreter with ` +
+        `here. Set jointEditorMas.environment to "custom" and point jointEditorMas.pythonPath at an interpreter with ` +
         `joint_editor installed.`,
     );
   }

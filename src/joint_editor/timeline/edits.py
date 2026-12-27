@@ -23,6 +23,7 @@ from joint_editor.timeline.design import remove_role
 from joint_editor.timeline.design import rename_parameter
 from joint_editor.timeline.design import rename_references
 from joint_editor.timeline.design import rename_role
+from joint_editor.timeline.library import setting
 
 # The topologies of two beams, L and T, and what each is called with a third beam.
 WITH_MORE_BEAMS = {"L": "Y"}
@@ -180,7 +181,22 @@ def _remove_beam(design: dict, data: dict, _selected: str | None) -> None:
         design["topology"] = WITH_TWO_BEAMS.get(design["topology"], "T")
 
 
+def _set_base_value(design: dict, data: dict, _selected: str | None) -> None:
+    """Set one of the numbers of the joint started from; None leaves it to the joint again."""
+    base = design.get("base")
+    if not base:
+        message = "this joint does not start from another one"
+        raise EditError(message)
+    one, value = setting(base["joint"], data["name"]), data.get("value")
+    values = base.setdefault("values", {})
+    if value is None or value == "":
+        values.pop(one.name, None)
+    else:
+        values[one.name] = one.clean(value)
+
+
 EDITS = {
+    "set_base_value": _set_base_value,
     "set_design": _set_design,
     "add_parameter": _add_parameter,
     "set_parameter": _set_parameter,

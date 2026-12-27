@@ -16,9 +16,13 @@ import re
 from importlib import resources
 from typing import TYPE_CHECKING
 
+from joint_editor.fixture_file import add_fixture
+from joint_editor.fixture_file import own_fixtures
+from joint_editor.fixture_file import read_timeline
 from joint_editor.fixture_file import set_timeline
 from joint_editor.timeline import templates
 from joint_editor.timeline.codegen import generate
+from joint_editor.timeline.design import base_of
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -71,7 +75,7 @@ def fixture_path_for(module_path: Path, fixture_suffix: str = DEFAULT_FIXTURE_SU
     module_path
         Path to the Joint Module.
     fixture_suffix
-        What replaces `.py`, as configured by `jointEditor.fixtureSuffix`.
+        What replaces `.py`, as configured by `jointEditorMas.fixtureSuffix`.
 
     Returns
     -------
@@ -113,10 +117,41 @@ def scaffold_timeline(
     if existing:
         raise StarterExistsError(existing)
     design = templates.template(template)
+    return _written(module_path, fixture_path, design, stem)
+
+
+def scaffold_like(
+    module_path: Path, like: Path, fixture_suffix: str = DEFAULT_FIXTURE_SUFFIX
+) -> tuple[Path, Path]:
+    """Write a copy of the timeline joint `like` as `module_path`: its steps, its numbers and its Fixtures.
+
+    What makes a joint that was only being looked at one's own. Raises as `scaffold_timeline`.
+    """
+    stem = _importable_stem(module_path)
+    fixture_path = fixture_path_for(module_path, fixture_suffix)
+    existing = tuple(path for path in (module_path, fixture_path) if path.exists())
+    if existing:
+        raise StarterExistsError(existing)
+    source = fixture_path_for(like, fixture_suffix)
+    design = read_timeline(source)
+    if design is None:
+        message = f"{like.name} has no timeline to copy"
+        raise ValueError(message)
+    paths = _written(module_path, fixture_path, design, stem)
+    for named in own_fixtures(source):
+        if named.name not in {one.name for one in own_fixtures(fixture_path)}:
+            add_fixture(fixture_path, named.name, named.fixture.beams)
+    return paths
+
+
+def _written(module_path: Path, fixture_path: Path, design: dict, stem: str) -> tuple[Path, Path]:
     design["name"] = class_name_for(stem)
     module_path.parent.mkdir(parents=True, exist_ok=True)
     module_path.write_text(generate(design).source, encoding="utf-8")
     set_timeline(fixture_path, design)
+    base = base_of(design)
+    if base is not None and base.beams is not None:
+        add_fixture(fixture_path, *base.beams)
     return module_path, fixture_path
 
 

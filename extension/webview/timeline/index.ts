@@ -6,21 +6,23 @@
  */
 import "./panels.css";
 import "./style.css";
+import "./mas.css";
 
 import { definePlugin } from "@compas-dev/compas-threejs-ts";
 
 import { useDimensions } from "./dimensions";
 import Panels from "./Panels.vue";
 import { usePickingViewer } from "./picking";
-import { designer, receive, send, type BridgeState } from "./state";
+import { designer, receive, send, type BridgeState, type OpenFile } from "./state";
 
 export const timeline = definePlugin({
   name: "timeline",
   panels: { timeline: { component: Panels, side: "top" } },
   setup(viewer) {
-    const listen = ({ data }: MessageEvent<{ type?: string; state?: BridgeState; expertMode?: boolean }>): void => {
+    const listen = ({ data }: MessageEvent<{ type?: string; state?: BridgeState; expertMode?: boolean; file?: OpenFile }>): void => {
       if (data?.type === "timeline") {
         designer.expertMode = data.expertMode ?? false;
+        if (data.file) designer.file = data.file;
         receive(data.state ?? null);
       }
       // Another bridge, or none: what was shown is not its.

@@ -22,6 +22,7 @@ from joint_editor.timeline.catalogue import OWN_NORMAL
 from joint_editor.timeline.catalogue import REFERENCE_KINDS
 from joint_editor.timeline.catalogue import SIDES
 from joint_editor.timeline.catalogue import WORLD_DIRECTIONS
+from joint_editor.timeline.design import base_of
 from joint_editor.timeline.design import TOPOLOGIES
 from joint_editor.timeline.design import check
 from joint_editor.timeline.design import parameter_range
@@ -71,6 +72,11 @@ class Generated:
     def owner(self, line_number):
         """The parameter or step (as `lines`' keys) line `line_number` belongs to, or None."""
         return self._owners.get(line_number)
+
+
+def _attribute(parameter, expression):
+    """What the joint keeps a parameter in: worked out from the beams if not given, it is behind a property."""
+    return parameter["name"] if expression.literal is not None else f"_{parameter['name']}"
 
 
 class _Writer:
@@ -124,6 +130,8 @@ class _Generator:
         self.keeps_rest = False  # whether a cut keeps the rest of its beam (the helper)
         self.faces_rest = False  # whether a double cut keeps the rest of its beam (the helper)
         self.uses_angle = checked.uses_angle()
+        self.base = base_of(design)
+        self.beams = "self.elements" if self.base else "self.beams"
 
     # ---- references ----------------------------------------------------------------------
 
@@ -258,10 +266,14 @@ class _Generator:
         topology = design["topology"]
         name = design["name"]
         w = self.write
+        exposed = [(p, e) for p, e in checked.parameters.values() if p["exposed"]]
+        if self.base:
+            self.write_subclass(exposed)
+            self.write_ends_etc()
+            return
         self.imports.add("from compas_timber.connections import Joint")
         self.imports.add("from compas_timber.connections import JointTopology")
 
-        exposed = [(p, e) for p, e in checked.parameters.values() if p["exposed"]]
         w(f"class {name}(Joint):")
         self.write_docstring(exposed)
         w(f"SUPPORTED_TOPOLOGY = JointTopology.{TOPOLOGIES.get(topology, ('', 'TOPO_UNKNOWN'))[1]}", 1)
@@ -299,7 +311,42 @@ class _Generator:
         self.write_extensions()
         self.write_features()
         self.write_anchors()
+        self.write_ends_etc()
 
+    def write_subclass(self, exposed):
+        """The class of a joint that starts from one of compas_timber's: only what it adds."""
+        base, values, w = self.base, self.design["base"].get("values", {}), self.write
+        self.imports.add(f"from compas_timber.connections import {base.joint}")
+        w(f"class {self.design['name']}({base.joint}):")
+        self.write_docstring(exposed)
+        if values or exposed:
+            if exposed:
+                w("@property", 1)
+                w("def __data__(self):", 1)
+                w("data = super().__data__", 2)
+                for parameter, expression in exposed:
+                    w(f'data["{parameter["name"]}"] = self.{_attribute(parameter, expression)}', 2, owner=f"param:{parameter['name']}")
+                w("return data", 2)
+                w()
+            args = [f"{role}=None" for role in self.roles] + [f"{name}={value!r}" for name, value in values.items()]
+            args += [f"{p['name']}={e.literal!r}" if e.literal is not None else f"{p['name']}=None" for p, e in exposed]
+            w.call("def ", "__init__", ["self", *args, "**kwargs"], 1, ":")
+            w.call("super().", "__init__", [*self.roles, *(f"{name}={name}" for name in values), "**kwargs"], 2)
+            for parameter, expression in exposed:
+                w(f"self.{_attribute(parameter, expression)} = {parameter['name']}", 2, owner=f"param:{parameter['name']}")
+            for parameter, expression in exposed:
+                self.write_range_check(parameter, expression)
+            w()
+        if self.checked.steps or self.checked.parameters:
+            self.write_beams()
+            self.write_parameters()
+            self.write_references()
+            self.write_extensions()
+            self.write_features()
+            self.write_anchors()
+
+    def write_ends_etc(self):
+        w = self.write
         # Written last, as they are only known once the steps are written
         ends = _Writer()
         self.write, saved = ends, self.write
@@ -353,19 +400,35 @@ class _Generator:
 
     def write_beams(self):
         w = self.write
-        # Without a type, an editor knows nothing about the beams: compas_timber has none on `element_a`.
-        self.imports.add("from compas_timber.elements import Beam")
+        base = self.base
+        if base and base.names_beams and base.names_sides and not self.uses_angle:
+            return
         w("# ---- Beams", 1)
         w()
+        if not (base and base.names_beams):
+            self.write_roles()
+        if not (base and base.names_sides):
+            self.write_sides()
+        self.write_beams_rest()
+
+    def write_roles(self):
+        w = self.write
+        # Without a type, an editor knows nothing about the beams: compas_timber has none on `element_a`.
+        self.imports.add("from compas_timber.elements import Beam")
         for index, role in enumerate(self.roles):
             w("@property", 1)
             w(f"def {role}(self) -> Beam:", 1)
-            w(f"return self.{('element_a', 'element_b')[index]}" if index < 2 else f"return self.elements[{index}]", 2)
+            w(f"return self.{('element_a', 'element_b')[index]}" if index < 2 and not self.base else f"return self.elements[{index}]", 2)
             w()
+        if self.base:
+            return
         w("@property", 1)
         w("def beams(self) -> list[Beam]:", 1)
         w(f"return [{', '.join('self.' + role for role in self.roles)}]", 2)
         w()
+
+    def write_sides(self):
+        w = self.write
         topology = self.design["topology"]
         for role, beam in zip(self.roles, self.design["beams"]):
             other = beam["faces"]
@@ -381,6 +444,9 @@ class _Generator:
                 w(f"incidence = beam_ref_side_incidence(self.{other}, self.{role}, ignore_ends=True)", 2)
             w("return min(incidence, key=incidence.get)", 2)
             w()
+
+    def write_beams_rest(self):
+        w = self.write
         if len(self.roles) > 2:
             self.imports.add("from compas_timber.connections.joint import location_from_centerlines")
             a, b = self.roles[:2]
@@ -722,6 +788,8 @@ class _Generator:
         w()
         w("def add_extensions(self):", 1)
         w(f'"""Extends the beams\' blanks: timeline step{"s" if len(steps) > 1 else ""} {numbers}."""', 2)
+        if self.base:
+            w("super().add_extensions()", 2)
         w("try:", 2)
         for index, (step, fields) in enumerate(steps):
             if index:
@@ -731,7 +799,7 @@ class _Generator:
             getattr(self, f"write_{step['kind']}")(step["fields"], fields, level)
             w.owner = None
         w("except Exception as error:", 2)
-        w("raise BeamJoiningError(beams=self.beams, joint=self, debug_info=str(error)) from error", 3)
+        w(f"raise BeamJoiningError(beams={self.beams}, joint=self, debug_info=str(error)) from error", 3)
         w()
 
     def write_extend(self, values, fields, level):
@@ -773,6 +841,8 @@ class _Generator:
             w(f'"""Adds the joint\'s features to the beams: timeline step{"s" if len(steps) > 1 else ""} {numbers}."""', 2)
         else:
             w('"""Adds the joint\'s features to the beams: none yet."""', 2)
+        if self.base:
+            w("super().add_features()", 2, owner="base")
         w("try:", 2)
         if not steps:
             w("pass", 3)
@@ -784,7 +854,7 @@ class _Generator:
             getattr(self, f"write_{step['kind']}")(step["fields"], fields, level)
             w.owner = None
         w("except Exception as error:", 2)
-        w("raise BeamJoiningError(beams=self.beams, joint=self, debug_info=str(error)) from error", 3)
+        w(f"raise BeamJoiningError(beams={self.beams}, joint=self, debug_info=str(error)) from error", 3)
         w()
         w("def _add_feature(self, beam, feature):", 1)
         w("beam.add_features(feature)", 2)

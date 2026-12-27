@@ -16,6 +16,7 @@ from joint_editor.timeline.catalogue import ANCHOR_KINDS
 from joint_editor.timeline.catalogue import AXIS
 from joint_editor.timeline.catalogue import BEAM_POINTS
 from joint_editor.timeline.catalogue import CATEGORIES
+from joint_editor.timeline.library import LIBRARY
 from joint_editor.timeline.catalogue import EXTENSION_KINDS
 from joint_editor.timeline.catalogue import FEATURE_KINDS
 from joint_editor.timeline.catalogue import JOINT
@@ -237,6 +238,12 @@ def out_of_range(value, low, high):
     return None
 
 
+def base_of(design: dict):
+    """The joint of compas_timber the design starts from (a `library.Existing`), or None."""
+    base = design.get("base")
+    return LIBRARY.get(base["joint"]) if base else None
+
+
 def normalized(data: dict) -> dict:
     """A copy of a design read from a file or the browser, with what is missing filled in."""
     design = default_design()
@@ -344,6 +351,8 @@ def check(design: dict, until_marker=True) -> Checked:
     """
     result = Checked()
     roles = list(design["roles"])
+    if design.get("base") and base_of(design) is None:
+        result.design_errors.append(f"There is no joint {design['base']['joint']!r} to start from")
     name_error = class_name_error(design["name"])
     if name_error:
         result.design_errors.append(name_error)

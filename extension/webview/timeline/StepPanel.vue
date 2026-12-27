@@ -1,6 +1,9 @@
 <template>
   <div v-if="state" class="jd-panel">
-    <p v-if="!step" class="jd-hint">
+    <template v-if="made">
+      <ProcessingValues :processings="state.machining" />
+    </template>
+    <p v-else-if="!step" class="jd-hint">
       Select a step in the timeline, or add one with + . Each step becomes lines of the
       joint's code; the preview runs that code on the test beams.
     </p>
@@ -101,22 +104,11 @@
       </section>
 
       <section v-if="state.machining.length" class="jd-section">
-        <h4>Machining (BTLx)</h4>
-        <div v-for="(processing, number) in state.machining" :key="number" class="jd-machining">
-          <span class="jd-machining-title">
-            <span class="jd-swatch" :style="{ background: roleColor(processing.beam) }" />
-            {{ processing.kind }} on {{ processing.beam }}
-          </span>
-          <dl>
-            <template v-for="[name, shownValue] in processing.values" :key="name">
-              <dt>{{ name }}</dt>
-              <dd>{{ shownValue }}</dd>
-            </template>
-          </dl>
-        </div>
+        <h4>What is made</h4>
+        <ProcessingValues :processings="state.machining" />
       </section>
 
-      <section class="jd-section">
+      <section class="jd-section jd-only-if">
         <h4>Only if</h4>
         <TextField :model-value="step.condition" mono placeholder="always (e.g. mill_depth > 0)" :title="EXPRESSION_HELP" @commit="set('condition', $event)" />
       </section>
@@ -127,7 +119,7 @@
           <Eye v-else class="size-4" />
           {{ step.suppressed ? "Unsuppress" : "Suppress" }}
         </button>
-        <button title="Roll the timeline back to before this step" @click="send('set_marker', { index })">
+        <button class="jd-roll-back" title="Roll the timeline back to before this step" @click="send('set_marker', { index })">
           <StepBack class="size-4" /> Roll back here
         </button>
         <button :disabled="index === 0" title="Earlier in the timeline" @click="send('move_step', { id: step.id, to: index - 1 })">
@@ -149,6 +141,7 @@ import { ChevronLeft, ChevronRight, Eye, EyeOff, StepBack, Trash2 } from "lucide
 import { computed } from "vue";
 
 import { CATEGORY_COLORS, STEP_ICONS } from "./icons";
+import ProcessingValues from "./ProcessingValues.vue";
 import ReferencePicker from "./ReferencePicker.vue";
 import SidePicker from "./SidePicker.vue";
 import { designer, roleColor, selectedStep, send, type FieldSpec } from "./state";
@@ -161,6 +154,8 @@ const EXPRESSION_HELP =
 
 const state = computed(() => designer.state);
 const step = computed(() => selectedStep());
+/** The processing of the existing joint that is selected, if one is. */
+const made = computed(() => state.value?.base?.processings.find((one) => one.id === state.value?.selected));
 const index = computed(() => state.value?.design.steps.findIndex((s) => s.id === step.value?.id) ?? -1);
 const kind = computed(() => (step.value ? state.value?.vocabulary.stepKinds[step.value.kind] : undefined));
 const beam = computed(() => String(step.value?.fields.beam ?? ""));

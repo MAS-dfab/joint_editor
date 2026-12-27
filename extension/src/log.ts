@@ -9,7 +9,7 @@
  * - An append-only file, which is what a *developer or an agent* reads:
  *   `tail -f`, `grep`, paste into a bug report. Off unless a path is
  *   configured - `JOINT_EDITOR_LOG_FILE` (set by the F5 launch config, see
- *   `.vscode/launch.json`) or the `jointEditor.logFile` setting.
+ *   `.vscode/launch.json`) or the `jointEditorMas.logFile` setting.
  *
  * The Python bridge writes its own `logging` output to stderr rather than
  * to a second file, and `attachBridgeStderr` folds that stream into the
@@ -163,7 +163,7 @@ export function resolveLogFilePath(resource: vscode.Uri | undefined): string | u
   if (fromEnv) {
     return fromEnv;
   }
-  const configured = vscode.workspace.getConfiguration("jointEditor", resource).get<string>("logFile", "");
+  const configured = vscode.workspace.getConfiguration("jointEditorMas", resource).get<string>("logFile", "");
   if (!configured) {
     return undefined;
   }
@@ -279,6 +279,6 @@ export function shouldCaptureConsole(resource: vscode.Uri | undefined): boolean 
     return fromEnv !== "" && fromEnv !== "0" && fromEnv.toLowerCase() !== "false";
   }
   return vscode.workspace
-    .getConfiguration("jointEditor", resource)
+    .getConfiguration("jointEditorMas", resource)
     .get<boolean>("captureExtensionHostConsole", false);
 }

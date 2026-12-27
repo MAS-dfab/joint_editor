@@ -160,6 +160,7 @@ from joint_editor.stock import stock_fixtures
 from joint_editor.stock import trial_fixtures
 from joint_editor.timeline.edits import WITH_TWO_BEAMS
 from joint_editor.timeline.edits import EditError
+from joint_editor.timeline.library import catalogue
 from joint_editor.timeline.session import TIMELINE
 from joint_editor.timeline.session import TimelineSession
 from joint_editor.timeline.session import handles
@@ -1170,6 +1171,7 @@ class Bridge:
             "module": Path(self._module_path).name if self._module_path else None,
             "view": self._view.state if self._view is not None and self._timeline.active else None,
             "fixtures": self._fixtures_state(),
+            "library": catalogue(),
             "trials": {**self._trials, "viewing": None if self._trial_view is None else list(self._trial_view)},
         }
         self._wire.send({"event": "timeline", "state": state})

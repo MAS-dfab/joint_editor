@@ -56,6 +56,8 @@ const viewer = {
   // Vue's esm-bundler build reads these flags; without them it warns at startup.
   define: { __VUE_OPTIONS_API__: "true", __VUE_PROD_DEVTOOLS__: "false", __VUE_PROD_HYDRATION_MISMATCH_DETAILS__: "false" },
   minify: true,
+  // The font travels in the css: the page may load nothing from elsewhere.
+  loader: { ".woff2": "dataurl", ".woff": "empty" },
   logLevel: "info",
 };
 

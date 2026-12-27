@@ -1,6 +1,7 @@
 <template>
   <Teleport v-if="bridge && bridge.module" to="body">
-    <aside v-if="state" class="jd-theme jd-column">
+    <JointBar />
+    <aside v-if="state && tabs.length" class="jd-theme jd-column">
       <div class="jd-box-panel">
         <div class="jd-tabs" role="tablist">
           <button v-for="name in tabs" :key="name" type="button" role="tab" :aria-selected="name === tab && !folded" @click="choose(name)">{{ name }}</button>
@@ -10,7 +11,8 @@
           </button>
         </div>
         <div v-if="!folded" class="jd-scroll">
-          <SetupPanel v-if="tab === 'Joint'" />
+          <BasePanel v-if="tab === 'Joint' && state.base" />
+          <SetupPanel v-else-if="tab === 'Joint'" />
           <ParametersPanel v-else-if="tab === 'Parameters'" />
           <StepPanel v-else />
         </div>
@@ -24,7 +26,7 @@
 
     <section ref="dock" class="jd-theme jd-dock">
       <div class="jd-dock-head">
-        <FixtureStrip v-if="bridge.fixtures.list.length" :fixtures="bridge.fixtures" :trials="bridge.trials" />
+        <FixtureStrip v-if="bridge.fixtures.list.length" :fixtures="bridge.fixtures" />
         <!-- Off in the settings, still shown out of No-code: it is the way back. -->
         <div v-if="designer.expertMode || (!noCode && bridge.mode !== 'code')" class="jd-modes" role="radiogroup" aria-label="Mode">
           <button type="button" role="radio" class="jd-fixture" :aria-checked="noCode" :disabled="bridge.mode === 'code'" :title="noCodeHelp" @click="toNoCode">No-code</button>
@@ -59,7 +61,9 @@
 import { ChevronDown, ChevronUp, Lock, X } from "lucide-vue-next";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
+import BasePanel from "./BasePanel.vue";
 import FixtureStrip from "./FixtureStrip.vue";
+import JointBar from "./JointBar.vue";
 import ParametersPanel from "./ParametersPanel.vue";
 import SetupPanel from "./SetupPanel.vue";
 import { designer, send } from "./state";
@@ -76,7 +80,7 @@ const state = computed(() => designer.state);
 
 const width = ref(window.innerWidth);
 const wide = computed(() => width.value >= WIDE);
-const tabs = computed(() => (wide.value ? ["Joint", "Parameters"] : ["Joint", "Parameters", "Step"]));
+const tabs = computed(() => ["Joint", ...(designer.file.looking ? [] : ["Parameters"]), ...(wide.value ? [] : ["Step"])]);
 const tab = ref("Joint");
 const folded = ref(window.innerWidth < NARROW);
 /** Why the code can't go back to no-code as it is, while that is being asked about. */
@@ -119,6 +123,9 @@ watch(
     folded.value = false;
   },
 );
+watch(tabs, (now) => {
+  if (!now.includes(tab.value)) tab.value = "Joint";
+});
 watch(wide, (now) => {
   if (now && tab.value === "Step") tab.value = "Joint";
 });

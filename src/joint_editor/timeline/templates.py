@@ -8,6 +8,7 @@ from __future__ import annotations
 from joint_editor.timeline.design import default_design
 from joint_editor.timeline.design import new_parameter
 from joint_editor.timeline.design import new_step
+from joint_editor.timeline.library import LIBRARY
 
 
 def _design(name, description, topology):
@@ -136,8 +137,29 @@ TEMPLATES = {
 }
 
 
+#: What starts a joint from scratch, by how the two beams meet
+SCRATCH = {"scratch:L": "L", "scratch:T": "T", "scratch:X": "X"}
+
+
+def existing(joint: str) -> dict:
+    """A joint that starts from one of compas_timber's, with nothing added yet."""
+    base = LIBRARY[joint]
+    design = _design(f"My{joint}", base.help, base.topology)
+    design["base"] = {"joint": joint, "values": {}}
+    return design
+
+
+def keys() -> list:
+    """Every key `template` takes."""
+    return [*TEMPLATES, *SCRATCH, *(f"existing:{joint}" for joint in LIBRARY)]
+
+
 def template(key: str) -> dict:
-    """A new design from template `key` (of `TEMPLATES`)."""
+    """A new joint from the template `key`, from scratch, or from an existing joint."""
+    if key in SCRATCH:
+        return _design("NewJoint", "", SCRATCH[key])
+    if key.startswith("existing:"):
+        return existing(key.partition(":")[2])
     try:
         return TEMPLATES[key][2]()
     except KeyError:
