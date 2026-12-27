@@ -678,3 +678,22 @@ details.jd-section > summary {
   padding: 0;
   color: var(--mas-link);
 }
+
+/* The list to add from: first the beam, then what to do to it. What finds no place there is grey, and says why. */
+.jd-catalogue-beams {
+  margin: 10px 0 4px;
+}
+
+.jd-catalogue-beams button {
+  flex: 0 0 auto;
+  padding: 3px 12px;
+}
+
+.jd-catalogue-columns button[aria-disabled="true"] {
+  opacity: 0.35;
+  cursor: help;
+}
+
+.jd-catalogue-help .jd-why {
+  color: var(--mas-link);
+}

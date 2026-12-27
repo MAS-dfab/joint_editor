@@ -76,11 +76,12 @@ from joint_editor.stock import supported_topology
 from joint_editor.timeline.runtime import found_topology
 
 # The Worker calls what it is asked for by its name in this module: the timeline's, too (ADR-0020).
+from joint_editor.timeline.offers import offers as timeline_offers
 from joint_editor.timeline.view import pick as timeline_pick
 from joint_editor.timeline.view import point_at as timeline_point_at
 from joint_editor.timeline.view import view as timeline_view
 
-__all__ = ["check", "evaluate", "run", "timeline_pick", "timeline_point_at", "timeline_view"]
+__all__ = ["check", "evaluate", "run", "timeline_offers", "timeline_pick", "timeline_point_at", "timeline_view"]
 
 if TYPE_CHECKING:
     from collections.abc import Callable

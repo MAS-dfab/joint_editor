@@ -784,7 +784,7 @@ class _Generator:
         return next(number for number, (s, _) in enumerate(self.checked.steps, start=1) if s is step)
 
     def write_extensions(self):
-        steps = [(s, f) for s, f in self.checked.steps if s["kind"] in EXTENSION_KINDS + LENGTHENING_KINDS]
+        steps = [(s, f) for s, f in self.checked.steps if _lengthens(s)]
         if not steps:
             return
         w = self.write
@@ -851,7 +851,7 @@ class _Generator:
     def write_features(self):
         steps = [(s, f) for s, f in self.checked.steps if s["kind"] in FEATURE_KINDS]
         w = self.write
-        if not [s for s, _ in self.checked.steps if s["kind"] in EXTENSION_KINDS + LENGTHENING_KINDS]:
+        if not any(_lengthens(s) for s, _ in self.checked.steps):
             w("# ---- Joinery", 1)
             w()
         self.imports.add("from compas_timber.errors import BeamJoiningError")
@@ -1091,6 +1091,9 @@ class _Generator:
         ]
         w.call("mortise = ", "Mortise.from_frame_and_beam", args, level)
         w(f"self._add_feature({into}, mortise)", level)
+
+    def lengthen_tenon(self, values, fields, level):
+        self.lengthen_into(self.plane(values["plane"]), f"self.{values['beam']}", fields["height"], level)
 
     def lengthen_dovetail(self, values, fields, level):
         self.lengthen_into(self.plane(values["plane"]), f"self.{values['beam']}", fields["height"], level)
@@ -1410,6 +1413,11 @@ ROOM_FOR = '''
             raise ValueError("Turned this far, the pocket runs along the beam and has no ends. Turn it less.")
         return polyhedron_from_box_planes(Plane.from_frame(face), floor, *walls, *ends)
 '''
+
+
+def _lengthens(step):
+    """Whether a step makes a beam longer. A tenon from before it did says that it doesn't."""
+    return step["kind"] in EXTENSION_KINDS or (step["kind"] in LENGTHENING_KINDS and step["fields"].get("lengthen", True))
 
 
 def _default_description(roles):

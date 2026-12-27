@@ -198,7 +198,7 @@ def _values_between(kind, design, steps, a, b):
         "face_anchor": {"plane": f"{b}.front", "center": JOINT, "xaxis": f"{b}.{AXIS}"},
         "axis_anchor": {"through": JOINT, "along": f"{a}.{AXIS}", "surface": f"{b}.opp", "xaxis": f"{b}.{AXIS}"},
         "point_anchor": {"point": JOINT},
-        "tenon": {"beam": a, "into": b, "plane": f"{b}.ref", "length": f"{b}.side_depth / 2", "width": f"{a}.side_width / 3", "height": f"{a}.side_depth / 2"},
+        "tenon": {"beam": a, "into": b, "plane": f"{b}.ref", "length": f"{a}.side_depth / 2", "width": f"{a}.side_width / 3", "height": f"{b}.side_depth / 2", "lengthen": True},
         "dovetail": {"beam": a, "into": b, "plane": f"{b}.ref", "length": f"{a}.width", "width": f"{a}.width / 3", "height": f"{b}.side_depth / 3"},
         "step_joint": {"beam": a, "into": b, "depth": f"{b}.side_depth / 4", "heel_depth": f"{b}.side_depth / 4"},
         "birdsmouth": {"beam": b, "depth": f"{b}.side_depth / 3", "lean_a": f"90 - {point}", "lean_b": f"90 - {point}"},

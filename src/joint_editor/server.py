@@ -61,6 +61,7 @@ JSON data. Both draw into the agent's own layer, which Runs leave alone and
 
     -> {"id": 8, "cmd": "timeline", "action": str, "data": {...}}
     <- {"id": 8, "ok": true, "notice": str | null, "pick": {"ref": str | null, "label": str} | null}
+        and, to the action "offers", "offers": {kind: why it can't be added to the beam, or ""}
 
 `timeline` is the viewport's panels: the Fixtures the joint is tried against
 (ADR-0019), and the timeline of a module that has one (ADR-0020). `notice` is
@@ -1033,6 +1034,8 @@ class Bridge:
                 self._select_step(data.get("id"), data.get("part") or 0)
             elif action == "beam":
                 self._choose_beam(data.get("guid"))
+            elif action == "offers":
+                return {"notice": None, "pick": None, "offers": self._offers(data.get("beam"))}
             elif action in ("hover", "pick_hover", "pick"):
                 return {"notice": None, "pick": self._point_at(action, data)}
             elif action == "ready":
@@ -1135,6 +1138,14 @@ class Bridge:
         self._view = view
         self._refs = {str(mark.geometry.guid): mark.ref for mark in view.marks if mark.ref}
         self._viewport.show_timeline(view.marks)
+
+    def _offers(self, beam: str | None) -> dict[str, str]:
+        """What can be added to `beam` on the Fixture last Run: every kind, and why it can't, if so."""
+        design, fixture = self._timeline.design, self._current
+        if not self._timeline.active or design is None or fixture is None:
+            return {}
+        with self._run_lock:
+            return self._worker.timeline_offers(design, fixture, beam) or {}
 
     def _point_at(self, action: str, data: dict) -> dict | None:
         """Highlight what the pointer is on, in the panels or in the view; a `pick` also sets the field to it."""

@@ -336,6 +336,10 @@ class Worker:
         """`joint_editor.timeline.view.view` in the subprocess; `None` if it never came back."""
         return self._call("timeline_view", (design, fixture, selected), {}, dead=lambda _: None)
 
+    def timeline_offers(self, design: dict, fixture: Fixture, beam: str | None) -> dict[str, str] | None:
+        """`joint_editor.timeline.offers.offers` in the subprocess; `None` if it never came back."""
+        return self._call("timeline_offers", (design, fixture, beam), {}, dead=lambda _: None)
+
     def timeline_pick(self, design: dict, fixture: Fixture, request: dict) -> Pick | None:
         """`joint_editor.timeline.view.pick` in the subprocess; `None` if it never came back."""
         return self._call("timeline_pick", (design, fixture, request), {}, dead=lambda _: None)

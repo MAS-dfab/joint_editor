@@ -93,9 +93,10 @@ def tenon_mortise():
         beam="main_beam",
         into="cross_beam",
         plane="cross_beam.ref",
-        length="tenon_length",
+        height="tenon_length",
         width="main_beam.side_width / 3",
-        height="main_beam.side_depth * 2 / 3",
+        length="main_beam.side_depth * 2 / 3",
+        lengthen=True,
     )
     return design
 

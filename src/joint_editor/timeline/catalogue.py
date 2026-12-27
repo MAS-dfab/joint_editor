@@ -389,12 +389,13 @@ STEP_KINDS = {
             Field("beam", "Tenon on", "role", section="Apply on"),
             Field("into", "Mortise in", "role", section="Apply on"),
             Field("plane", "Shoulder", "plane", section="Where", help="Where the tenon starts: usually the other beam's side"),
-            Field("length", "Length", "expression", section="Size", unit="mm", help="How far the tenon reaches past the shoulder"),
-            Field("width", "Width", "expression", section="Size", unit="mm"),
-            Field("height", "Height", "expression", section="Size", unit="mm"),
+            Field("height", "Goes in by", "expression", section="Size", unit="mm", help="How far the tenon stands out past the shoulder, into the other beam"),
+            Field("length", "Length", "expression", section="Size", unit="mm", help="Its long side, seen from the end of the beam"),
+            Field("width", "Width", "expression", section="Size", unit="mm", help="Its short side, seen from the end of the beam"),
             Field("offset", "Offset across", "expression", "0", section="Options", unit="mm"),
             Field("rotation", "Rotation", "expression", "0", section="Options", unit="°"),
             Field("shape", "Shape", "choice", "square", section="Options", options=(("square", "Square"), ("automatic", "Rounded, as milled"))),
+            Field("lengthen", "Lengthen the beam as far as it needs", "bool", False, section="Options", help="Wood for the tenon, where the beam ends before the other one's side"),
         ],
     },
     "dovetail": {
@@ -555,9 +556,23 @@ FEATURE_KINDS = tuple(kind for kind, spec in STEP_KINDS.items() if spec["categor
 #: Processings that lengthen their beam as far as they need: there is a ``lengthen_<kind>`` in the codegen
 LENGTHENING_KINDS = (
     "double_cut",
+    "tenon",
     "dovetail",
     "step_joint",
     "ridge_lap",
+)
+#: Steps that work on the end of a beam, so the beam has to end where it meets the other
+END_KINDS = (
+    "extend",
+    "extend_by",
+    "cut",
+    "double_cut",
+    "slot",
+    "tenon",
+    "dovetail",
+    "step_joint",
+    "ridge_lap",
+    "scarf",
 )
 #: Processings shaping an end that meets the other beam, in both: where beams make a T there is one way round
 PAIR_KINDS = (

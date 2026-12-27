@@ -291,8 +291,8 @@ export class PythonBridge implements vscode.Disposable {
    */
   async panel(cmd: PanelCommand, body: Record<string, unknown>): Promise<unknown> {
     if (cmd === "timeline") {
-      const { notice, pick } = await this.send(cmd, body);
-      return { notice, pick };
+      const { notice, pick, offers } = await this.send(cmd, body);
+      return { notice, pick, offers };
     }
     // The poll goes twice a second for as long as the viewport is open - not worth a log line each.
     return (await this.send(cmd, body, cmd === "panel")).state;

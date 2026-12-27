@@ -11,19 +11,34 @@
       </button>
       <Teleport to="body">
       <div v-if="adding" class="jd-catalogue-backdrop" @click="adding = false" />
-      <div v-if="adding" class="jd-theme jd-add-menu jd-catalogue" role="menu" :style="menuStyle" @keydown.escape="adding = false">
+      <div v-if="adding" class="jd-theme jd-add-menu jd-catalogue" role="menu" :style="{ ...menuStyle, width: shown.length > 2 ? menuStyle.width : '460px' }" @keydown.escape="adding = false">
         <label class="jd-catalogue-search">
           <Search class="size-4" />
           <input ref="search" v-model="query" placeholder="Find: cut, lap, hole…" aria-label="Find a processing" @keydown.enter="addFirst" />
         </label>
-        <div class="jd-catalogue-columns">
+        <div class="jd-segments jd-beams jd-catalogue-beams" role="radiogroup" aria-label="Which beam">
+          <button
+            v-for="role in state.design.roles"
+            :key="role"
+            type="button"
+            role="radio"
+            :aria-checked="role === on"
+            :class="{ 'jd-picked': role === on }"
+            :style="role === on ? { borderColor: roleColor(role) } : {}"
+            @click="look(role)"
+          >
+            <span class="jd-swatch" :style="{ background: roleColor(role) }" />{{ role }}
+          </button>
+        </div>
+        <div class="jd-catalogue-columns" :style="{ gridTemplateColumns: `repeat(${shown.length}, minmax(0, 1fr))` }">
           <section v-for="category in shown" :key="category.key" :style="{ '--jd-category': CATEGORY_COLORS[category.key] }">
             <h5 :title="category.help">{{ category.label }}</h5>
             <button
               v-for="kind in category.kinds"
               :key="kind.key"
               role="menuitem"
-              :title="kind.help"
+              :aria-disabled="Boolean(offers[kind.key])"
+              :title="offers[kind.key] || kind.help"
               @mouseenter="pointed = kind.key"
               @focus="pointed = kind.key"
               @click="add(kind.key)"
@@ -38,10 +53,10 @@
           <!-- All in one place, one seen: the menu grows upwards, so a longer text would move the buttons under the pointer. -->
           <div class="jd-catalogue-help">
             <p v-for="kind in shown.flatMap((category) => category.kinds)" :key="kind.key" :class="{ 'jd-seen': kind.key === pointed }">
-              <strong>{{ kind.label }}</strong>: {{ kind.help }}
+              <strong>{{ kind.label }}</strong>: <span v-if="offers[kind.key]" class="jd-why">{{ offers[kind.key] }}.</span> {{ kind.help }}
               <em v-if="kind.makes"> Later steps use what it makes by name.</em>
             </p>
-            <p :class="{ 'jd-seen': !pointedKind }">Added {{ state.beam ? `to ${state.beam}, ` : "" }}after the selected step. Point at a step to read what it does.</p>
+            <p :class="{ 'jd-seen': !pointedKind }">Added to {{ on }}, after the selected step. Point at a step to read what it does.</p>
           </div>
           <button v-if="shown.length < catalogue.length" class="jd-tool" @click="everything = true">Planes, measurements and anchors…</button>
         </footer>
@@ -142,13 +157,20 @@ const query = ref("");
 const pointed = ref<string | null>(null);
 const search = ref<HTMLInputElement | null>(null);
 
-/** Not offered: a pocket between six planes, too much to choose; and where beams meet like this: where they cross there is no end to work on; a corner has no side for the other beam to go into. */
-const LEFT: Record<string, string[]> = {
-  L: ["dovetail", "step_joint", "birdsmouth"],
-  T: ["ridge_lap"],
-  X: ["slot", "tenon", "extend", "cut", "double_cut", "dovetail", "step_joint", "ridge_lap", "scarf"],
-};
-const left = computed(() => ["pocket", ...(LEFT[state.value?.design.topology ?? ""] ?? [])]);
+/** The beam a new step goes on. */
+const on = ref("");
+/** Every kind, and why it can't start on that beam as the beams are now, or "": Python tries them (offers.py). */
+const offers = ref<Record<string, string>>({});
+
+/** The same list on every beam and however they meet; what finds no place on this one is grey and says why. */
+async function look(role: string) {
+  on.value = role;
+  const answer = await send("offers", { beam: role });
+  if (on.value === role) offers.value = answer?.offers ?? {};
+}
+
+/** Not offered at all: a pocket between six planes, too much to choose. */
+const LEFT = ["pocket"];
 
 /** The kinds of step by category, as found by the search. */
 const catalogue = computed(() => {
@@ -163,7 +185,7 @@ const catalogue = computed(() => {
       help: category.help,
       kinds: vocabulary.order.stepKinds
         .map((kindKey) => ({ key: kindKey, ...vocabulary.stepKinds[kindKey] }))
-        .filter((kind) => kind.category === key && !left.value.includes(kind.key))
+        .filter((kind) => kind.category === key && !LEFT.includes(kind.key))
         .filter((kind) => words.every((word) => `${kind.label} ${kind.help} ${category.label}`.toLowerCase().includes(word))),
     };
   });
@@ -187,7 +209,10 @@ function toggleMenu() {
   query.value = "";
   everything.value = false;
   pointed.value = null;
-  if (adding.value) nextTick(() => search.value?.focus());
+  if (!adding.value) return;
+  offers.value = {};
+  void look(state.value?.beam ?? state.value?.design.roles[0] ?? "");
+  nextTick(() => search.value?.focus());
 }
 
 /** Enter adds the best match: one whose name has the words, before one whose help has them. */
@@ -202,8 +227,12 @@ const dragging = ref<string | null>(null); // a step id, or "marker"
 const gap = ref<number | null>(null); // where it would go: before steps[gap]
 
 function add(kind: string) {
+  if (offers.value[kind]) {
+    pointed.value = kind; // the text below says why not
+    return;
+  }
   adding.value = false;
-  send("add_step", { kind, beam: state.value?.beam });
+  send("add_step", { kind, beam: on.value });
 }
 
 function kindOf(step: Step) {

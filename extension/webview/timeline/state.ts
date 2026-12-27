@@ -278,10 +278,12 @@ interface Host {
 interface Answer {
   notice: string | null;
   pick: { ref: string | null; label: string } | null;
+  /** To `offers`: every kind of step, and why it can't start on the beam, or "" */
+  offers?: Record<string, string>;
 }
 
 /** Actions nobody pressed a button for: they neither raise a notice nor clear one. */
-const QUIET = new Set(["ready", "hover", "pick_hover", "beam"]);
+const QUIET = new Set(["ready", "hover", "pick_hover", "beam", "offers"]);
 
 /** Sends an action to the bridge; what it changes comes back as a state. */
 export async function send(action: string, data?: unknown): Promise<Answer | null> {

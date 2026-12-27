@@ -15,11 +15,16 @@ from joint_editor.starter import scaffold_like
 from joint_editor.starter import scaffold_timeline
 from joint_editor.stock import stock_fixture
 from joint_editor.stock import stock_fixtures
+from joint_editor.timeline.catalogue import END_KINDS
+from joint_editor.timeline.catalogue import EXTENSION_KINDS
+from joint_editor.timeline.catalogue import FEATURE_KINDS
 from joint_editor.timeline.design import new_step
 from joint_editor.timeline.edits import EditError
 from joint_editor.timeline.edits import edited
 from joint_editor.timeline.library import LIBRARY
+from joint_editor.timeline.offers import offers
 from joint_editor.timeline.templates import template
+from joint_editor.timeline.view import _Scene
 from joint_editor.timeline.view import view
 
 
@@ -158,30 +163,17 @@ def test_a_copy_takes_the_numbers_and_the_beams(tmp_path):
     assert [one.name for one in own_fixtures(its_fixture)] == [one.name for one in own_fixtures(fixture)]
 
 
-#: What the page offers where the beams meet like this (TimelinePanel.vue)
-OFFERED = {
-    "L": (
-        "cut", "double_cut", "lap", "room", "pocket", "slot", "drilling", "tenon",
-        "ridge_lap", "scarf", "contour", "surface",
-    ),
-    "T": (
-        "cut", "double_cut", "lap", "room", "pocket", "slot", "drilling", "tenon",
-        "dovetail", "step_joint", "birdsmouth", "scarf", "contour", "surface",
-    ),
-    "X": ("lap", "room", "pocket", "drilling", "birdsmouth", "contour", "surface"),
-}
-#: What a processing says where the beams can't have it, and the beams it does work on
-NEEDS = {
-    "step_joint": ("leans along the other one", ("60\u00b0", "45\u00b0")),
-    "ridge_lap": ("french ridge lap needs", ("90\u00b0", "60\u00b0", "120\u00b0")),
-}
+KINDS = (*FEATURE_KINDS, *EXTENSION_KINDS)
+SHAPING = tuple(kind for kind in FEATURE_KINDS if kind != "pocket")
 
 
-@pytest.mark.parametrize("topology", OFFERED)
+@pytest.mark.parametrize("topology", ["L", "T", "X"])
 def test_a_processing_can_be_put_on_the_other_beam(topology):
-    for kind in OFFERED[topology]:
+    for kind in SHAPING:
         if topology == "T" and kind in ("tenon", "dovetail", "step_joint", "drilling"):
             continue  # only the beam that ends there can have it, or be drilled
+        if topology == "X" and kind in END_KINDS:
+            continue
         for first, then in (("main_beam", "cross_beam"), ("cross_beam", "main_beam")):
             design, added = edited(template(f"scratch:{topology}"), "add_step", {"kind": kind, "beam": first})
             started = edited(template(f"scratch:{topology}"), "add_step", {"kind": kind, "beam": then})[0]
@@ -199,22 +191,43 @@ def test_a_changed_lap_can_be_put_on_the_other_beam():
     assert "has to cross main_beam" in view(design, stock_fixture("TOPO_X"), added).state["errors"][added]
 
 
-@pytest.mark.parametrize(("topology", "kind"), [(t, k) for t, kinds in OFFERED.items() for k in kinds])
-def test_a_processing_takes_wood_as_soon_as_it_is_added(topology, kind):
-    for beam in (None, "main_beam", "cross_beam"):
-        if (kind, beam) == ("drilling", "main_beam") and topology != "X":
-            continue  # the bare beam ends where the axes meet: nothing to drill through yet
-        design, added = edited(template(f"scratch:{topology}"), "add_step", {"kind": kind, "beam": beam})
-        for named in stock_fixtures(f"TOPO_{topology}"):
-            state = view(design, named.fixture, added).state
-            needs, works = NEEDS.get(kind, ("", (named.name,)))
-            if named.name not in works:
-                assert needs in state["errors"][added]
+@pytest.mark.parametrize("topology", ["L", "T", "X"])
+@pytest.mark.parametrize("beam", ["main_beam", "cross_beam"])
+def test_what_is_offered_takes_wood_as_soon_as_it_is_added(topology, beam):
+    design = template(f"scratch:{topology}")
+    for named in stock_fixtures(f"TOPO_{topology}"):
+        found = offers(design, named.fixture, beam)
+        assert set(found) == set(KINDS)  # nothing is left out, however the beams meet
+        for kind in SHAPING:
+            if found[kind]:
                 continue
-            assert state["status"][added] == "ok", (beam, named.name, state["errors"])
-            if (kind, beam, named.name) == ("lap", "main_beam", "Sloped 30\u00b0"):
-                continue  # compas_timber leaves the beam whole here, without an error
-            assert all(row["cuts"] for row in state["machining"]), (beam, named.name)
+            after, added = edited(design, "add_step", {"kind": kind, "beam": beam})
+            state = view(after, named.fixture, added).state
+            assert state["status"][added] == "ok", (kind, named.name, state["errors"])
+            assert all(row["cuts"] for row in state["machining"]), (kind, named.name)
+
+
+def test_what_finds_no_place_says_why():
+    x, t = stock_fixture("TOPO_X"), stock_fixture("TOPO_T")
+    assert offers(template("scratch:X"), x, "main_beam")["cut"] == "needs a beam that ends here"
+    found = offers(template("scratch:T"), t, "cross_beam")
+    assert found["tenon"] == found["dovetail"] == "needs a beam that ends here: main_beam does"
+    assert "leans along the other one" in offers(template("scratch:T"), t, "main_beam")["step_joint"]
+
+
+def test_a_longer_beam_has_a_place_for_a_hole():
+    design, fixture = template("scratch:T"), stock_fixture("TOPO_T")
+    assert "nothing to drill" in offers(design, fixture, "main_beam")["drilling"]
+    design, _ = edited(design, "add_step", {"kind": "extend_by", "beam": "main_beam"})
+    assert offers(design, fixture, "main_beam")["drilling"] == ""
+
+
+def test_a_tenon_leaves_the_rest_of_its_beam():
+    for topology in ("L", "T"):
+        design, _ = edited(template(f"scratch:{topology}"), "add_step", {"kind": "tenon", "beam": "main_beam"})
+        for named in stock_fixtures(f"TOPO_{topology}"):
+            beam = _Scene(design, named.fixture).preview.beams[0]
+            assert beam.geometry.volume > 0.7 * beam.blank.volume, (topology, named.name)
 
 
 def test_a_lap_on_its_own_side_works_again_on_the_other_beam():
