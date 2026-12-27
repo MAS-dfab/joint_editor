@@ -6,13 +6,12 @@
     </span>
     <p v-if="!processing.cuts" class="jd-note">It takes no wood on these beams.</p>
     <div class="jd-btlx"><span>BTLx</span><span>{{ processing.kind }}</span></div>
-    <details>
-      <summary class="jd-slash">what the machine gets</summary>
+    <details :open="open">
+      <summary class="jd-slash">BTLx parameters</summary>
     <dl>
       <template v-for="[name, value, help] in processing.values" :key="name">
-        <dt>{{ name }}</dt>
+        <dt :title="help">{{ name }}</dt>
         <dd>{{ value }}</dd>
-        <dd class="jd-value-help">{{ help }}</dd>
       </template>
     </dl>
     </details>
@@ -20,8 +19,8 @@
 </template>
 
 <script setup lang="ts">
-/** What a machine gets for a processing: BTLx's values, each with what it says. */
+/** A processing as BTLx has it: its parameters, under their own names. What each says shows under the pointer. */
 import { roleColor, type DesignerState } from "./state";
 
-defineProps<{ processings: DesignerState["machining"] }>();
+defineProps<{ processings: DesignerState["machining"]; open?: boolean }>();
 </script>

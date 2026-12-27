@@ -1,18 +1,17 @@
 <template>
   <div v-if="state" class="jd-panel">
     <template v-if="made">
-      <ProcessingValues :processings="state.machining" />
+      <ProcessingValues :processings="state.machining" open />
     </template>
     <p v-else-if="!step" class="jd-hint">
-      Click a processing along the bottom to see its numbers and the wood it takes.
+      Click a processing along the bottom to see its parameters and the wood it takes.
     </p>
     <template v-else>
       <header class="jd-step-header">
         <component :is="STEP_ICONS[step.kind]" class="size-4" :style="{ color: CATEGORY_COLORS[kind?.category ?? ''] }" />
-        <strong>{{ kind?.label }}</strong>
+        <strong :title="kind?.help">{{ kind?.label }}</strong>
         <TextField class="jd-grow" :model-value="step.label" title="The step's name in the timeline and in the code's comments" @commit="set('label', $event)" />
       </header>
-      <p class="jd-hint">{{ kind?.help }}</p>
       <p v-if="error" class="jd-error" role="alert">{{ error }}</p>
       <p v-else-if="note" class="jd-note">{{ note }}</p>
 
@@ -22,7 +21,7 @@
         <div class="jd-section-fields" :class="{ 'jd-box': section.name === 'Box' }">
           <template v-for="field in section.fields" :key="field.key">
             <!-- the beam it applies on -->
-            <span v-if="field.type === 'role' && field.label !== section.name" class="jd-field-label">{{ field.label }}</span>
+            <span v-if="field.type === 'role' && field.label !== section.name" class="jd-field-label">{{ field.name }}</span>
             <div v-if="field.type === 'role'" class="jd-segments jd-beams" role="radiogroup" :aria-label="field.label">
               <button
                 v-for="role in state.design.roles"
@@ -55,17 +54,17 @@
             </div>
 
             <div v-else-if="field.type === 'side'" class="jd-field">
-              <span>{{ field.label }} <em>of {{ String(beam) }}</em></span>
+              <span :title="field.help">{{ field.name }}</span>
               <SidePicker :model-value="String(value(field))" :beam="beam" :step-id="step.id" :field="field.key" @pick="set(field.key, $event)" />
             </div>
 
             <div v-else-if="REFERENCE_TYPES.includes(field.type)" class="jd-field">
-              <span>{{ field.label }}</span>
+              <span :title="field.help">{{ field.name }}</span>
               <ReferencePicker :model-value="String(value(field))" :step-id="step.id" :field="field.key" :help="field.help" :type="field.type" @pick="set(field.key, $event)" />
             </div>
 
             <fieldset v-else-if="field.type === 'choice'" class="jd-field jd-choice">
-              <span>{{ field.label }}</span>
+              <span :title="field.help">{{ field.name }}</span>
               <label v-for="[option, label] in field.options" :key="option" class="jd-check">
                 <input type="radio" :name="`${step.id}-${field.key}`" :checked="value(field) === option" @change="set(field.key, option)" />
                 {{ label }}
@@ -74,11 +73,11 @@
 
             <label v-else-if="field.type === 'bool'" class="jd-check">
               <input type="checkbox" :checked="Boolean(value(field))" @change="set(field.key, ($event.target as HTMLInputElement).checked)" />
-              {{ field.label }}
+              {{ field.name }}
             </label>
 
             <label v-else-if="field.type === 'expression'" class="jd-field" :title="field.help">
-              <span>{{ field.label }}</span>
+              <span :title="field.help">{{ field.name }}</span>
               <span class="jd-row">
                 <TextField
                   class="jd-grow"
@@ -95,7 +94,7 @@
             </label>
 
             <label v-else class="jd-field">
-              <span>{{ field.label }}</span>
+              <span :title="field.help">{{ field.name }}</span>
               <TextField :model-value="String(value(field))" mono :title="field.help || 'A Python name: the property in the code'" @commit="set(field.key, $event)" />
               <small v-if="result" class="jd-result">{{ result }}</small>
             </label>
@@ -104,7 +103,6 @@
       </component>
 
       <section v-if="state.machining.length" class="jd-section">
-        <h4>What is made</h4>
         <ProcessingValues :processings="state.machining" />
       </section>
 

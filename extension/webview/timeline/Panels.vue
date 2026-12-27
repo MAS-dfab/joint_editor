@@ -3,14 +3,14 @@
     <JointBar />
     <aside v-if="state" class="jd-theme jd-column">
       <div class="jd-column-head">
-        <strong :class="{ 'jd-as-written': !designer.file.looking }">{{ title }}</strong>
-        <button type="button" class="jd-slash" @click="fold">{{ folded ? "numbers" : "hide" }}</button>
+        <strong :class="{ 'jd-as-written': !designer.file.looking }" :title="state.base?.help">{{ title }}</strong>
+        <button type="button" class="jd-slash" @click="fold">{{ folded ? "parameters" : "hide" }}</button>
       </div>
       <div v-if="!folded" class="jd-scroll">
         <BasePanel v-if="state.base" />
         <SetupPanel v-else />
         <template v-if="!designer.file.looking">
-          <button type="button" class="jd-slash jd-own-numbers" @click="own = !own">{{ own ? "hide my numbers" : "my numbers" }}</button>
+          <button type="button" class="jd-slash jd-own-numbers" @click="own = !own">{{ own ? "hide my_parameters" : "my_parameters" }}</button>
           <ParametersPanel v-if="own" />
         </template>
         <div v-if="state.selected" ref="chosen" class="jd-chosen"><StepPanel /></div>

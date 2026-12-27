@@ -5,6 +5,8 @@ import { reactive } from "vue";
 export interface FieldSpec {
   key: string;
   label: string;
+  /** What it is called in the code */
+  name: string;
   type: "name" | "role" | "side" | "plane" | "point" | "pivot" | "place" | "direction" | "axis" | "expression" | "bool" | "choice" | "tag" | "roles";
   /** The group the field is shown in: "Apply on", "Where", "Size", ... */
   section: string;

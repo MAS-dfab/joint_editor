@@ -302,10 +302,10 @@ STEP_KINDS = {
         "help": "A lap (notch) into a beam's side: from a plane, the given width back against its normal, and deep.",
         "fields": [
             Field("beam", "Apply on", "role", section="Apply on"),
-            Field("side", "Into side", "side", "ref", section="Apply on"),
-            Field("plane", "From plane", "plane", section="Where", help="One edge of the lap; it is as wide as Width, back against the plane's normal"),
-            Field("width", "Width", "expression", section="Size", unit="mm"),
             Field("depth", "Depth", "expression", section="Size", unit="mm"),
+            Field("side", "Into side", "side", "ref", section="More"),
+            Field("plane", "From plane", "plane", section="More", help="One edge of the lap; it is as wide as Width, back against the plane's normal"),
+            Field("width", "Width", "expression", section="More", unit="mm"),
         ],
     },
     "room": {
@@ -550,6 +550,30 @@ PAIR_KINDS = (
     "dovetail",
     "step_joint",
 )
+
+
+#: What a field is called in the code where its key says something else: BTLx's own name, as compas_timber writes it.
+#: ``"<kind>.<key>"``, or the key alone for every kind.
+NAMES = {
+    "side": "ref_side_index",
+    "lap.width": "length",
+    "tenon.offset": "start_y",
+    "dovetail.offset": "start_y",
+    "dovetail.radius": "shape_radius",
+    "step_joint.shape": "step_shape",
+    "step_joint.depth": "step_depth",
+    "step_joint.tenon": "tenon_height",
+    "ridge_lap.hole": "drillhole_diam",
+    "scarf.depth": "depth_ref_side",
+    "scarf.depth_far": "depth_opp_side",
+    "scarf.holes": "num_drill_hole",
+    "scarf.hole": "drill_hole_diam",
+}
+
+
+def name_of(kind, key):
+    """What the field `key` of a kind of step is called in the code."""
+    return NAMES.get(f"{kind}.{key}") or NAMES.get(key) or key
 
 
 def makes(kind):

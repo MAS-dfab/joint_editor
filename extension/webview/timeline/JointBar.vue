@@ -7,7 +7,7 @@
       <optgroup :label="`existing, ${topology}`">
         <option v-for="one in existing" :key="one.joint" :value="`look:${one.joint}`">{{ one.title }}</option>
       </optgroup>
-      <optgroup v-if="mine.length" label="mine">
+      <optgroup v-if="mine.length" label="local/custom">
         <option v-for="one in mine" :key="one.path" :value="`open:${one.path}`">{{ one.name }}</option>
       </optgroup>
       <optgroup label="new">

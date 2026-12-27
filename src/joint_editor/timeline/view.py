@@ -26,6 +26,7 @@ from joint_editor.timeline.catalogue import CATEGORIES
 from joint_editor.timeline.catalogue import JOINT
 from joint_editor.timeline.catalogue import REFERENCE_TYPES
 from joint_editor.timeline.catalogue import makes
+from joint_editor.timeline.catalogue import name_of
 from joint_editor.timeline.codegen import generate
 from joint_editor.timeline.design import ACCEPTS
 from joint_editor.timeline.design import AXIS
@@ -491,6 +492,7 @@ def vocabulary() -> dict[str, Any]:
                     {
                         "key": one.key,
                         "label": one.label,
+                        "name": name_of(kind, one.key),
                         "type": one.type,
                         "section": one.section,
                         "unit": one.unit,

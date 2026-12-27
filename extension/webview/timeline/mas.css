@@ -575,6 +575,21 @@ html .je-toolbar .je-toggle:has([aria-label="Reference sides"]) {
   margin-left: 0;
 }
 
+/* The parameters say what they are by their names; what each means shows under the pointer. */
+.jd-chosen .jd-section > h4,
+.jd-parameter .jd-description,
+.jd-parameter select,
+.jd-panel .jd-field textarea {
+  display: none;
+}
+
+.jd-chosen .jd-section .jd-field > span:first-child,
+.jd-chosen .jd-section .jd-field-label,
+.jd-chosen .jd-check,
+.jd-setting-what > span {
+  text-transform: none;
+}
+
 /* A side is chosen in two clicks, both in sight: the beam, then its side. */
 .jd-picker-options {
   flex-wrap: wrap;

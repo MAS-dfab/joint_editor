@@ -93,6 +93,12 @@ def _set_parameter(design: dict, data: dict, _selected: str | None) -> None:
         parameter["kind"] = value
     elif field in ("expression", "description"):
         parameter[field] = str(value)
+        if field == "expression":  # as in Python, the value says what it is
+            text = parameter[field].strip()
+            if text in ("True", "False"):
+                parameter["kind"] = "bool"
+            elif parameter["kind"] == "bool" and text.replace(".", "", 1).lstrip("-").isdigit():
+                parameter["kind"] = "number"
     elif field in ("min", "max"):
         parameter[field] = str(value).strip()
     elif field == "range":

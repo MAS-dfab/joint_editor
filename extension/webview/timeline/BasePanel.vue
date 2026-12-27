@@ -1,13 +1,11 @@
 <template>
   <div v-if="base" class="jd-panel">
-    <p class="jd-hint">{{ base.help }}</p>
     <p v-if="base.error" class="jd-error" role="alert">{{ base.error }}</p>
-    <p v-if="!base.settings.length" class="jd-hint">It has no numbers of its own: everything follows from the beams.</p>
+    <p v-if="!base.settings.length" class="jd-hint">no parameters: everything follows from the beams.</p>
     <div v-for="one in base.settings" :key="one.name" class="jd-setting">
       <div class="jd-setting-what">
-        <span>{{ one.label }}</span>
+        <span :title="one.help">{{ one.name }}</span>
         <button v-if="one.given" class="jd-slash" title="Leave it to the joint again" @click="set(one, null)">reset</button>
-        <p>{{ one.help }}</p>
       </div>
       <label v-if="one.kind === 'bool'" class="jd-check">
         <input type="checkbox" :checked="Boolean(one.value)" @change="set(one, ($event.target as HTMLInputElement).checked)" />
@@ -19,14 +17,14 @@
       <div v-else class="jd-setting-number">
         <TextField class="jd-number" :model-value="number(dragged[one.name] ?? one.value)" @commit="set(one, $event)" />
         <span class="jd-unit">{{ { length: "mm", angle: "°" }[one.kind as string] ?? "" }}</span>
-        <input type="range" :aria-label="one.label" :min="one.min ?? 0" :max="one.max ?? 100" :step="step(one)" :value="dragged[one.name] ?? one.value ?? one.min ?? 0" @input="slide(one, Number(($event.target as HTMLInputElement).value))" />
+        <input type="range" :aria-label="one.name" :min="one.min ?? 0" :max="one.max ?? 100" :step="step(one)" :value="dragged[one.name] ?? one.value ?? one.min ?? 0" @input="slide(one, Number(($event.target as HTMLInputElement).value))" />
       </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-/** An existing joint's numbers, each with what it does. */
+/** An existing joint's parameters, as compas_timber names them. What each does shows under the pointer. */
 import { computed, reactive, watch } from "vue";
 
 import { designer, send, type Setting } from "./state";

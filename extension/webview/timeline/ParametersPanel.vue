@@ -1,9 +1,5 @@
 <template>
   <div v-if="state" class="jd-panel">
-    <p v-if="!state.design.parameters.length" class="jd-hint">
-      A parameter is a named value, e.g. <code>mill_depth = 20</code>. Use its name in any
-      step's field or in other parameters. An exposed one becomes an argument of the joint.
-    </p>
     <ul class="jd-parameters">
       <li
         v-for="(parameter, index) in state.design.parameters"
@@ -49,10 +45,7 @@
       </li>
     </ul>
     <div class="jd-actions">
-      <button @click="send('add_parameter', { kind: 'length' })"><Plus class="size-4" /> Length</button>
-      <button @click="send('add_parameter', { kind: 'angle' })"><Plus class="size-4" /> Angle</button>
-      <button @click="send('add_parameter', { kind: 'number' })"><Plus class="size-4" /> Number</button>
-      <button @click="send('add_parameter', { kind: 'bool' })"><Plus class="size-4" /> Yes/No</button>
+      <button class="jd-slash" title="A name and a value, as in Python: use the name in any field" @click="send('add_parameter', { kind: 'number' })">add a parameter</button>
     </div>
     <div v-if="measurements.length" class="jd-measurements">
       <span>Measured in the timeline, for the steps after them:</span>
@@ -85,7 +78,7 @@
 </template>
 
 <script setup lang="ts">
-import { ChevronDown, ChevronUp, Plus, Trash2 } from "lucide-vue-next";
+import { ChevronDown, ChevronUp, Trash2 } from "lucide-vue-next";
 import { computed, ref } from "vue";
 
 import ParameterSlider from "./ParameterSlider.vue";
