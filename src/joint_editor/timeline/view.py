@@ -131,6 +131,7 @@ class _Scene:
         self.generated = generate(self.design, until_marker=True)
         self.preview = run(self.generated, self.design)
         self._removed: dict[int, list] = {}
+        self.part: int | None = None
         self.joint: Joint | None = self.preview.joint
         self.location: Point | None
         try:
@@ -144,7 +145,10 @@ class _Scene:
     # ---- the panels -------------------------------------------------------------------------
 
     def view(self, selected: str | None) -> TimelineView:
-        """The whole of it: the panels' state, and the marks."""
+        """The whole of it: the panels' state, and the marks. ``"s3:1"`` selects one of the two processings of a pair."""
+        if selected and not selected.startswith("base:"):
+            selected, _, part = selected.partition(":")
+            self.part = int(part) if part else None
         preview, design = self.preview, self.design
         self._blame_features()
         state = {
@@ -237,7 +241,8 @@ class _Scene:
         if not selected:
             return []
         if not selected.startswith("base:"):
-            return self.preview.features.get(selected, [])
+            made = self.preview.features.get(selected, [])
+            return made if self.part is None else made[self.part : self.part + 1]
         index, made = int(selected[5:]), self.preview.features.get("base", [])
         return made[index : index + 1]
 
@@ -491,6 +496,7 @@ def vocabulary() -> dict[str, Any]:
                 "help": spec["help"],
                 "category": spec["category"],
                 "makes": spec.get("makes"),
+                "parts": list(spec.get("parts", ())),
                 "fields": [
                     {
                         "key": one.key,

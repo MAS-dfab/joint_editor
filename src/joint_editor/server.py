@@ -1029,7 +1029,7 @@ class Bridge:
             elif handles(action):
                 self._edit_timeline(action, data)
             elif action == "select":
-                self._select_step(data.get("id"))
+                self._select_step(data.get("id"), data.get("part") or 0)
             elif action == "beam":
                 self._choose_beam(data.get("guid"))
             elif action in ("hover", "pick_hover", "pick"):
@@ -1106,9 +1106,9 @@ class Bridge:
                 self._timeline.beam = None if index is None else design["roles"][index]
         self._send_timeline()
 
-    def _select_step(self, step_id: str | None) -> None:
+    def _select_step(self, step_id: str | None, part: int = 0) -> None:
         """Show what a step does. Nothing Runs, so beams moved aside stay where they are."""
-        self._timeline.selected = step_id
+        self._timeline.selected, self._timeline.part = step_id, part
         self._highlight_step()
         with self._run_lock:
             self._view_timeline()
@@ -1128,7 +1128,7 @@ class Bridge:
                 self._view, self._refs = None, {}
                 self._viewport.show_timeline(())
             return
-        view = self._worker.timeline_view(design, fixture, self._timeline.selected)
+        view = self._worker.timeline_view(design, fixture, self._timeline.viewed())
         if view is None:
             return  # the Worker died on it; the Run before has said so
         self._view = view

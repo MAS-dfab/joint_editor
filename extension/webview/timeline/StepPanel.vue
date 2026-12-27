@@ -9,8 +9,12 @@
     <template v-else>
       <header class="jd-step-header">
         <component :is="STEP_ICONS[step.kind]" class="size-4" :style="{ color: CATEGORY_COLORS[kind?.category ?? ''] }" />
-        <strong :title="kind?.help">{{ kind?.label }}</strong>
-        <TextField class="jd-grow" :model-value="step.label" title="The step's name in the timeline and in the code's comments" @commit="set('label', $event)" />
+        <strong :title="kind?.help">{{ kind?.parts.length ? kind.parts[state.part] : kind?.label }}</strong>
+        <template v-if="kind?.parts.length">
+          <span class="jd-card-beam jd-grow"><span class="jd-swatch" :style="{ background: roleColor(partBeam) }" />{{ partBeam }}</span>
+          <button v-if="state.design.topology === 'L'" class="jd-slash" title="The two beams change places" @click="set('beam', step.fields.into)">swap beams</button>
+        </template>
+        <TextField v-else class="jd-grow" :model-value="step.label" title="The step's name in the timeline and in the code's comments" @commit="set('label', $event)" />
       </header>
       <p v-if="error" class="jd-error" role="alert">{{ error }}</p>
       <p v-else-if="note" class="jd-note">{{ note }}</p>
@@ -156,6 +160,7 @@ const step = computed(() => selectedStep());
 const made = computed(() => state.value?.base?.processings.find((one) => one.id === state.value?.selected));
 const index = computed(() => state.value?.design.steps.findIndex((s) => s.id === step.value?.id) ?? -1);
 const kind = computed(() => (step.value ? state.value?.vocabulary.stepKinds[step.value.kind] : undefined));
+const partBeam = computed(() => String(step.value?.fields[state.value?.part ? "into" : "beam"] ?? ""));
 const beam = computed(() => String(step.value?.fields.beam ?? ""));
 const error = computed(() => (step.value ? state.value?.errors[step.value.id] : undefined));
 
@@ -175,6 +180,9 @@ const sections = computed(() => {
   }
   if (state.value?.design.roles.length === 2) {
     fields = fields.filter((field) => field.key !== "other"); // there is only one other beam
+  }
+  if (kind.value?.parts.length) {
+    fields = fields.filter((field) => field.type !== "role"); // each of its two nodes says its beam
   }
   const result: { name: string; fields: FieldSpec[] }[] = [];
   for (const field of fields) {

@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from dataclasses import field
 from typing import Any
 
+from joint_editor.timeline.catalogue import STEP_KINDS
 from joint_editor.timeline.codegen import generate
 from joint_editor.timeline.edits import EDITS
 from joint_editor.timeline.edits import EditError
@@ -56,6 +57,8 @@ class TimelineSession:
         self.mode = CODE
         self.design: dict | None = None
         self.selected: str | None = None
+        # Which of its two processings, where the selected step is one in each beam.
+        self.part = 0
         # The role of the beam clicked in the view: the one a new step is for.
         self.beam: str | None = None
         # Which modules are shown as code though they may be timelines (ADR-0022).
@@ -165,7 +168,8 @@ class TimelineSession:
                 del history.undo[:-HISTORY]
             history.redo.clear()
         history.merging = merge
-        self.selected = added or self.selected
+        if added:
+            self.selected, self.part = added, 0
         if after == self.design:
             return None
         self.design = after
@@ -192,6 +196,13 @@ class TimelineSession:
         self.design = after
         return generate(after).source
 
+    def viewed(self) -> str | None:
+        """What to show of the design: the selected step, or the one processing of a pair, as `view` names it."""
+        step = next((one for one in (self.design or {}).get("steps", ()) if one["id"] == self.selected), None)
+        if step is not None and STEP_KINDS.get(step["kind"], {}).get("parts"):
+            return f"{self.selected}:{self.part}"
+        return self.selected
+
     def lines(self) -> tuple[int, int] | None:
         """The selected step's lines in the module, 1-based and inclusive."""
         if not self.active or self.design is None or self.selected is None:
@@ -206,6 +217,7 @@ class TimelineSession:
             "expert": self.expert,
             "design": self.design if self.active else None,
             "selected": self.selected,
+            "part": self.part,
             "beam": self.beam if self.active else None,
             "canUndo": self.active and bool(history.undo),
             "canRedo": self.active and bool(history.redo),

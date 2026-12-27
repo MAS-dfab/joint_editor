@@ -526,6 +526,26 @@ html .je-toolbar .je-segment[aria-pressed="true"] {
   box-shadow: inset 0 0 0 1px var(--mas-pink);
 }
 
+/* Two processings with the same parameters: a line joins them. */
+.jd-step.jd-pair-second {
+  position: relative;
+  margin-left: 6px;
+}
+
+.jd-step.jd-pair-second::before {
+  position: absolute;
+  top: 50%;
+  left: -15px;
+  width: 14px;
+  border-top: 1px solid var(--je-text);
+  content: "";
+}
+
+.jd-step.jd-with-selected {
+  border-color: var(--mas-pink);
+  border-style: dashed;
+}
+
 .jd-add-menu.jd-catalogue {
   border: 1px solid var(--je-text);
 }

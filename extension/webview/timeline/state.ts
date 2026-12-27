@@ -23,6 +23,8 @@ export interface StepKind {
   category: string;
   /** What the step makes for later steps: "plane", "point", "number", or null */
   makes: string | null;
+  /** The names of its two processings, where it is one in each beam: two nodes that share their parameters */
+  parts: string[];
   fields: FieldSpec[];
 }
 
@@ -122,11 +124,13 @@ export interface BridgeState {
   module: string | null;
   design: Design | null;
   selected: string | null;
+  /** Which of its two processings, where the selected step is one in each beam */
+  part: number;
   /** The role of the beam clicked in the view: the one a new step is for */
   beam: string | null;
   canUndo: boolean;
   canRedo: boolean;
-  view: Omit<DesignerState, "design" | "selected" | "beam" | "canUndo" | "canRedo"> | null;
+  view: Omit<DesignerState, "design" | "selected" | "part" | "beam" | "canUndo" | "canRedo"> | null;
   fixtures: { list: FixtureRow[]; chosen: string | null; form: FixtureForm | null };
   trials: Trials;
   library: Existing[];
@@ -177,6 +181,7 @@ export interface OpenFile {
 export interface DesignerState {
   design: Design;
   selected: string | null;
+  part: number;
   beam: string | null;
   canUndo: boolean;
   canRedo: boolean;
@@ -248,7 +253,7 @@ export function receive(next: BridgeState | null): void {
   const { design = null, view = null } = next ?? {};
   designer.state =
     next && design && view
-      ? { ...view, design, selected: next.selected, beam: next.beam, canUndo: next.canUndo, canRedo: next.canRedo }
+      ? { ...view, design, selected: next.selected, part: next.part, beam: next.beam, canUndo: next.canUndo, canRedo: next.canRedo }
       : null;
   designer.version += 1;
 }

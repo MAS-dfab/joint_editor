@@ -75,24 +75,27 @@
         <li v-if="gap === index && dragging" class="jd-gap" aria-hidden="true" />
         <li v-if="markerAt === index" class="jd-marker" draggable="true" title="Timeline marker: steps after it are rolled back. Drag it." @dragstart="dragStart($event, 'marker')" @dragend="dragEnd" />
         <li
+          v-for="part in partsOf(step)"
+          :key="`${step.id}:${part.at}`"
           class="jd-step"
           :class="[
             `jd-${status(step)}`,
-            { 'jd-selected': step.id === state.selected, 'jd-rolled-back': markerAt !== null && index >= markerAt },
+            { 'jd-pair': part.linked, 'jd-pair-second': part.at === 1, 'jd-with-selected': part.linked && step.id === state.selected && part.at !== state.part },
+            { 'jd-selected': step.id === state.selected && (!part.linked || part.at === state.part), 'jd-rolled-back': markerAt !== null && index >= markerAt },
           ]"
           :style="{ '--jd-category': categoryColor(step) }"
           draggable="true"
           :title="tooltip(step, index)"
-          @click="send('select', { id: step.id })"
+          @click="send('select', { id: step.id, part: part.at })"
           @dragstart="dragStart($event, step.id)"
           @dragend="dragEnd"
           @dragover.prevent.stop="dragOverStep($event, index)"
           @drop.prevent.stop="drop"
         >
           <div class="jd-card-head">
-            <span class="jd-step-number">{{ (state.base?.processings.length ?? 0) + index + 1 }}</span>
+            <span class="jd-step-number">{{ numberOf(index) + part.at }}</span>
             <component :is="STEP_ICONS[step.kind]" class="size-4 jd-card-icon" />
-            <span class="jd-step-label">{{ step.label }}</span>
+            <span class="jd-step-label">{{ part.name }}</span>
             <TriangleAlert v-if="status(step) === 'error'" class="size-3.5 jd-step-alert" />
             <EyeOff v-else-if="step.suppressed" class="size-3.5 jd-card-muted" />
           </div>
@@ -100,7 +103,7 @@
             <code v-if="output(step)" class="jd-card-output" :title="`What it makes public: self.${output(step)!.name}`">
               {{ output(step)!.name }}<span v-if="output(step)!.value" class="jd-card-value"> = {{ output(step)!.value }}</span>
             </code>
-            <span v-for="role in beamsOf(step)" :key="role" class="jd-card-beam" :title="`Works on ${role}`">
+            <span v-for="role in part.beams" :key="role" class="jd-card-beam" :title="`Works on ${role}`">
               <span class="jd-swatch" :style="{ background: roleColor(role) }" />{{ role }}
             </span>
           </div>
@@ -224,6 +227,20 @@ function output(step: Step) {
 function beamsOf(step: Step) {
   const fields = kindOf(step)?.fields ?? [];
   return fields.filter((field) => field.type === "role" && field.key !== "other").map((field) => String(step.fields[field.key])).filter(Boolean);
+}
+
+/** Its nodes: one, or two where it is a processing in each beam. */
+function partsOf(step: Step) {
+  const names = kindOf(step)?.parts ?? [];
+  const beams = beamsOf(step);
+  if (!names.length) return [{ at: 0, name: step.label, beams, linked: false }];
+  return names.map((name, at) => ({ at, name, beams: beams.slice(at, at + 1), linked: true }));
+}
+
+/** The number of a step's first node, counting every node before it. */
+function numberOf(index: number) {
+  const before = steps.value.slice(0, index).reduce((sum, step) => sum + partsOf(step).length, 0);
+  return (state.value?.base?.processings.length ?? 0) + before + 1;
 }
 
 /** The parameters, measurements, planes and points of earlier steps it uses. */

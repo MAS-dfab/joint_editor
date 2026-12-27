@@ -103,7 +103,8 @@ def _beams():
     return Field("beams", "Beams it involves", "roles", section="Beams", help="A fastener bound here drills or recesses these beams")
 
 
-#: The kinds of step: key -> label, category, help, what it makes (None, "plane", "point",
+#: The kinds of step: key -> label, category, help, the names of its `parts` where it is a processing in each of
+#: two beams (in `beam`, then in `into`: two nodes that share their parameters), what it makes (None, "plane", "point",
 #: "number") and its fields
 STEP_KINDS = {
     # ---- Geometry -------------------------------------------------------------------------
@@ -372,6 +373,7 @@ STEP_KINDS = {
     },
     "tenon": {
         "label": "Tenon & mortise",
+        "parts": ("Tenon", "Mortise"),
         "category": "processing",
         "help": "A tenon on one beam's end, from a shoulder plane, and the mortise it fits in the other beam.",
         "fields": [
@@ -388,6 +390,7 @@ STEP_KINDS = {
     },
     "dovetail": {
         "label": "Dovetail & mortise",
+        "parts": ("Dovetail tenon", "Dovetail mortise"),
         "category": "processing",
         "help": "A tenon that widens as it goes in, and the mortise it slides into from one side: it can't be pulled straight out.",
         "fields": [
@@ -407,6 +410,7 @@ STEP_KINDS = {
     },
     "step_joint": {
         "label": "Step & notch",
+        "parts": ("Step", "Notch"),
         "category": "processing",
         "help": "A step on the end of a beam that meets the other at a slant, and the notch it pushes against in the other beam.",
         "fields": [
@@ -442,6 +446,7 @@ STEP_KINDS = {
     "ridge_lap": {
         "label": "French ridge lap",
         "category": "processing",
+        "parts": ("French ridge lap", "French ridge lap"),
         "help": "Both beams' ends get the same sloped lap, so that they lock at a corner. The beams need the same size.",
         "fields": [
             Field("beam", "First beam", "role", section="Apply on"),
