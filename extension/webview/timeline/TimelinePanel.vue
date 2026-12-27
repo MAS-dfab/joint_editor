@@ -139,8 +139,8 @@ const query = ref("");
 const pointed = ref<string | null>(null);
 const search = ref<HTMLInputElement | null>(null);
 
-/** Not offered: a double cut has no start that works on its own yet; where beams cross there is no end to work on. */
-const left = computed(() => ["double_cut", ...(state.value?.design.topology === "X" ? ["slot", "tenon", "extend", "cut"] : [])]);
+/** Not offered: a double cut has no start that works on its own yet; a pocket between six planes is too much to choose; where beams cross there is no end to work on. */
+const left = computed(() => ["double_cut", "pocket", ...(state.value?.design.topology === "X" ? ["slot", "tenon", "extend", "cut"] : [])]);
 
 /** The kinds of step by category, as found by the search. */
 const catalogue = computed(() => {
@@ -215,10 +215,10 @@ function output(step: Step) {
   return { name: String(step.fields.name), value: result === undefined ? "" : `${result}${unit}` };
 }
 
-/** The beams the step works on. */
+/** The beams it cuts; not the one a pocket only makes room for. */
 function beamsOf(step: Step) {
   const fields = kindOf(step)?.fields ?? [];
-  return fields.filter((field) => field.type === "role").map((field) => String(step.fields[field.key])).filter(Boolean);
+  return fields.filter((field) => field.type === "role" && field.key !== "other").map((field) => String(step.fields[field.key])).filter(Boolean);
 }
 
 /** The parameters, measurements, planes and points of earlier steps it uses. */

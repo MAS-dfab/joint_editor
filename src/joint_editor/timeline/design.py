@@ -190,6 +190,7 @@ def _values_between(kind, design, steps, a, b):
             "end_a": f"{a}.front",
             "end_b": f"{a}.back",
         },
+        "room": {"beam": b, "other": a, "side": "ref", "depth": f"{b}.side_depth / 2"},
         "slot": {"beam": a, "plane": f"{a}.ref", "offset": f"{a}.side_depth / 2", "depth": f"{b}.side_depth", "thickness": "20"},
         "drilling": {"beam": b, "through": JOINT, "along": f"{b}.front", "length": f"{b}.side_width + 40", "diameter": "16"},
         "face_anchor": {"plane": f"{b}.front", "center": JOINT, "xaxis": f"{b}.{AXIS}"},
@@ -511,6 +512,8 @@ def _check_kind(kind, values):
         raise ExpressionError("Choose three different points")
     elif kind == "distance" and values.get("start") == values.get("end"):
         raise ExpressionError("Choose two different things to measure between")
+    elif kind == "room" and values.get("beam") == values.get("other"):
+        raise ExpressionError("The pocket makes room for another beam: choose two different ones")
     elif kind == "tenon" and values.get("beam") == values.get("into"):
         raise ExpressionError("The tenon and the mortise go on two different beams")
 

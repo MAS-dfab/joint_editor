@@ -160,9 +160,9 @@ def test_a_copy_takes_the_numbers_and_the_beams(tmp_path):
 
 #: What the page offers where the beams meet like this (TimelinePanel.vue)
 OFFERED = {
-    "L": ("cut", "lap", "pocket", "slot", "drilling", "tenon"),
-    "T": ("cut", "lap", "pocket", "slot", "drilling", "tenon"),
-    "X": ("lap", "pocket", "drilling"),
+    "L": ("cut", "lap", "room", "pocket", "slot", "drilling", "tenon"),
+    "T": ("cut", "lap", "room", "pocket", "slot", "drilling", "tenon"),
+    "X": ("lap", "room", "pocket", "drilling"),
 }
 
 

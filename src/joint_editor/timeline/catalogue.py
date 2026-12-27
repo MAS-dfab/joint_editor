@@ -305,8 +305,28 @@ STEP_KINDS = {
             Field("depth", "Depth", "expression", section="Size", unit="mm"),
         ],
     },
-    "pocket": {
+    "room": {
         "label": "Pocket",
+        "category": "processing",
+        "help": "A pocket in a beam where the other beam sits, milled from one of its sides. It follows the other beam.",
+        "fields": [
+            Field("beam", "Apply on", "role", section="Apply on"),
+            Field("other", "Room for", "role", section="Apply on"),
+            Field("side", "Starting face", "side", "ref", section="Apply on"),
+            Field("depth", "Depth", "expression", section="Size", unit="mm", help="How deep it goes in from the starting face"),
+            Field("play", "Play", "expression", "0", section="Size", unit="mm", help="The gap left on each side of the other beam"),
+            Field("inclination", "Inclination", "expression", "0", section="More", unit="\u00b0", help="Tips the floor: deeper towards one end"),
+            Field("slope", "Slope", "expression", "0", section="More", unit="\u00b0", help="Tips the floor sideways"),
+            Field("lean", "Walls open by", "expression", "0", section="More", unit="\u00b0", help="Leans the walls outwards, so it is wider at the starting face"),
+            Field("turned", "Turned", "expression", "0", section="More", unit="\u00b0", help="Turns it on the starting face"),
+            Field("along", "Move along the beam", "expression", "0", section="More", unit="mm"),
+            Field("across", "Move across the beam", "expression", "0", section="More", unit="mm"),
+            Field("undercut", "Allow undercuts (conical tool)", "bool", False, section="More"),
+        ],
+    },
+    # Six planes to choose: not offered any more, for the joints that have it.
+    "pocket": {
+        "label": "Pocket between planes",
         "category": "processing",
         "help": "A pocket in a beam: the box between six planes, milled from one of its sides.",
         "fields": [

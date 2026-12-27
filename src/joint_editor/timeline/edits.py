@@ -142,6 +142,11 @@ def _set_step(design: dict, data: dict, _selected: str | None) -> None:
         if field == "name" and step["kind"] in REFERENCE_KINDS:
             value = _name(value)
             rename_references(design, step["fields"]["name"], value)
+        if step["kind"] == "room" and field == "beam" and value == step["fields"]["other"]:
+            # The two change places: it can't make room for itself.
+            before = step["fields"]["beam"]
+            step["fields"]["other"] = before
+            step["fields"]["depth"] = str(step["fields"]["depth"]).replace(f"{before}.", f"{value}.")
         step["fields"][field] = value
     else:
         message = f"unknown field {field!r}"
