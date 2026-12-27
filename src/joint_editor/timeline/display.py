@@ -4,11 +4,15 @@ The design is in millimetres; the viewer shows metres, so everything is scaled b
 """
 from __future__ import annotations
 
+import math
+
 from compas.datastructures import Mesh
 from compas.geometry import Point
 from compas.geometry import Scale
 from compas_brep import Brep  # what compas_timber builds its beams with
+from compas_brep.backend import brep_to_occ
 from compas_timber.errors import FeatureApplicationError
+from OCP.BRepMesh import BRepMesh_IncrementalMesh
 
 #: Design units (mm) to viewer units (m)
 SCALE = 0.001
@@ -63,11 +67,18 @@ def beam_mesh(beam, step_of=None):
             failed.append((feature, getattr(error, "message", str(error))))
         except Exception as error:
             failed.append((feature, str(error) or type(error).__name__))
-    geometry = geometry.transformed(beam.modeltransformation)
+    return to_viewer(mesh_of(geometry.transformed(beam.modeltransformation))), failed
+
+
+def mesh_of(geometry):
+    """The mesh of a cut beam, in mm.
+
+    Beside a curved cut, `to_viewmesh` can draw a triangle too many on a flat side: it lets an edge
+    be off by a share of its length. The faces are drawn to 0.1 mm here first, and it keeps those.
+    """
+    BRepMesh_IncrementalMesh(brep_to_occ(geometry), 0.1, False, math.pi / 64, True)  # noqa: FBT003 - OCC's own order
     mesh = geometry.to_viewmesh()
-    if isinstance(mesh, tuple):
-        mesh = mesh[0]
-    return to_viewer(mesh), failed
+    return mesh[0] if isinstance(mesh, tuple) else mesh
 
 
 def feature_mesh(feature, beam):
