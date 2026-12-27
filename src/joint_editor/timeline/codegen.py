@@ -1144,6 +1144,38 @@ class _Generator:
         w(f"self._add_feature({beam}, step)", level)
         w(f"self._add_feature({into}, notch)", level)
 
+    def write_birdsmouth(self, values, fields, level):
+        self.imports.add("import math")
+        self.imports.add("from compas.geometry import Plane")
+        self.imports.add("from compas_timber.fabrication import BirdsMouth")
+        w = self.write
+        beam = f"self.{values['beam']}"
+        self.write_side_centre(values, fields, level)
+        w(f"bottom = centre - side.normal * {_wrap(self.expression(fields['depth']))}", level)
+        w("ridge = side.yaxis", level)
+        if fields["turn"].literal != 0:
+            w(f"ridge = ridge.rotated(math.radians({self.expression(fields['turn'])}), side.normal)", level)
+        for name, sign, key in (("first", "", "lean_a"), ("second", "-", "lean_b")):
+            w(f"{name} = Plane(bottom, -side.normal.rotated(math.radians({sign}{_wrap(self.expression(fields[key]))}), ridge))", level)
+        w.call("feature = ", "BirdsMouth.from_planes_and_element", ["[first, second]", beam, f"ref_side_index={self.index(values['beam'], values['side'])}"], level)
+        w(f"self._add_feature({beam}, feature)", level)
+
+    def write_side_centre(self, values, fields, level):
+        """``side``, the frame of the step's side, and ``centre``, its point where the other beam comes, moved as the fields say."""
+        w = self.write
+        other = next(role for role in self.roles if role != values["beam"])
+        w(f"side = {self.frame(values['beam'], values['side'])}", level)
+        self.imports.add("from compas.geometry import Plane")
+        w("centre = Plane.from_frame(side).closest_point(self.location)", level)
+        if self.design["topology"] != "X":  # where beams cross, the other one may run along the side
+            self.imports.add("from compas.geometry import Point")
+            self.imports.add("from compas.geometry import intersection_line_plane")
+            w(f"if abs(side.normal.dot(self.{other}.centerline.direction)) > 0.2:  # not along the side: where its axis comes in", level)
+            w(f"centre = Point(*intersection_line_plane(self.{other}.centerline, Plane.from_frame(side)))", level + 1)
+        for key, axis in (("along", "xaxis"), ("across", "yaxis")):
+            if key in fields and fields[key].literal != 0:
+                w(f"centre = centre + side.{axis} * {_wrap(self.expression(fields[key]))}", level)
+
     def write_cut(self, values, fields, level):
         self.imports.add("from compas_timber.fabrication import JackRafterCutProxy")
         beam = f"self.{values['beam']}"

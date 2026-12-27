@@ -1,6 +1,7 @@
 import {
   ArrowDownToDot,
   ArrowRightToLine,
+  ChevronDown,
   CircleDot,
   Columns2,
   Cone,
@@ -51,6 +52,7 @@ export const STEP_ICONS: Record<string, Component> = {
   tenon: Puzzle,
   dovetail: Cone,
   step_joint: CornerDownRight,
+  birdsmouth: ChevronDown,
   face_anchor: Grip,
   axis_anchor: MoveUp,
   point_anchor: Dot,

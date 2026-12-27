@@ -405,6 +405,20 @@ STEP_KINDS = {
             Field("tenon", "Small tenon", "expression", "0", section="More", unit="mm", help="How far a small tenon stands out, against slipping sideways; 0 for none"),
         ],
     },
+    "birdsmouth": {
+        "label": "Birdsmouth",
+        "category": "processing",
+        "help": "A V-shaped notch in a beam's side, in which an edge of the other beam sits.",
+        "fields": [
+            Field("beam", "Apply on", "role", section="Apply on"),
+            Field("side", "Into side", "side", "ref", section="Apply on"),
+            Field("depth", "Depth", "expression", section="Size", unit="mm", help="From the side to the bottom of the V"),
+            Field("lean_a", "First face leans", "expression", section="Size", unit="°", help="0 lies flat, along the side; 90 stands straight"),
+            Field("lean_b", "Second face leans", "expression", section="Size", unit="°", help="0 lies flat, along the side; 90 stands straight"),
+            Field("along", "Move along the beam", "expression", "0", section="More", unit="mm"),
+            Field("turn", "Turned", "expression", "0", section="More", unit="°", help="Turns the V on the side; at 0 it runs straight across the beam"),
+        ],
+    },
     "face_anchor": {
         "label": "Face anchor",
         "category": "fasteners",

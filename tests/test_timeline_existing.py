@@ -161,8 +161,8 @@ def test_a_copy_takes_the_numbers_and_the_beams(tmp_path):
 #: What the page offers where the beams meet like this (TimelinePanel.vue)
 OFFERED = {
     "L": ("cut", "double_cut", "lap", "pocket", "slot", "drilling", "tenon"),
-    "T": ("cut", "double_cut", "lap", "pocket", "slot", "drilling", "tenon", "dovetail", "step_joint"),
-    "X": ("lap", "pocket", "drilling"),
+    "T": ("cut", "double_cut", "lap", "pocket", "slot", "drilling", "tenon", "dovetail", "step_joint", "birdsmouth"),
+    "X": ("lap", "pocket", "drilling", "birdsmouth"),
 }
 #: What a processing says where the beams can't have it, and the beams it does work on
 NEEDS = {
