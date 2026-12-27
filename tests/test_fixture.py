@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import threading
 
 import pytest
 from compas.geometry import Frame
@@ -135,3 +136,18 @@ def test_z_vector_is_optional_round_trips_and_orients_the_beam(tmp_path):
     zaxis = spec.to_beam().frame.zaxis
     assert TOL.is_close(zaxis.y, zaxis.z)
     assert TOL.is_zero(zaxis.x)
+
+
+def test_a_fixture_file_that_something_is_reading_is_still_written(tmp_path):
+    # Windows refuses to replace a file that is open; VS Code or a virus scanner may have it for a moment.
+    path = tmp_path / "joint.fixture.json"
+    path.write_text(json.dumps(T_FIXTURE_DICT))
+    reader = path.open()
+    closing = threading.Timer(0.2, reader.close)
+    closing.start()
+
+    set_params(path, {"depth": 7.0})
+    closing.join()
+
+    assert json.loads(path.read_text())["params"] == {"depth": 7.0}
+    assert [one.name for one in tmp_path.iterdir()] == ["joint.fixture.json"]

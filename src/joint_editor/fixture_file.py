@@ -12,6 +12,7 @@ with nothing else leaves the beams to the Stock Fixtures.
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Any
@@ -29,6 +30,9 @@ if TYPE_CHECKING:
     from joint_editor.fixture import BeamSpec
 
 UNNAMED = "Own"
+
+# How long to wait for another program to be done with the file, in seconds.
+_REPLACE_SECONDS = 1.0
 TIMELINE = "timeline"
 
 # What a file used to name as its schema, a copy beside it; the extension has the schema now.
@@ -45,7 +49,21 @@ def _write(path: Path, data: dict[str, Any]) -> None:
     # Not written in place: cut short, that would lose the only copy of a timeline.
     unfinished = path.with_name(f"{path.name}.tmp")
     unfinished.write_text(json.dumps(data, cls=DataEncoder, indent=2) + "\n", encoding="utf-8")
-    unfinished.replace(path)
+    _replace(unfinished, path)
+
+
+def _replace(unfinished: Path, path: Path) -> None:
+    """Put `unfinished` in the place of `path`; Windows refuses while anything, a virus scanner too, is reading it."""
+    until = time.monotonic() + _REPLACE_SECONDS
+    while True:
+        try:
+            unfinished.replace(path)
+        except PermissionError:
+            if time.monotonic() > until:
+                raise
+            time.sleep(0.02)
+        else:
+            return
 
 
 def read_timeline(path: str | Path) -> dict | None:
