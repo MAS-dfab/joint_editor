@@ -37,11 +37,14 @@
           </section>
         </div>
         <footer>
-          <template v-if="pointedKind">
-            <strong>{{ pointedKind.label }}</strong>: {{ pointedKind.help }}
-            <em v-if="pointedKind.makes"> Later steps use what it makes by name.</em>
-          </template>
-          <template v-else>Added {{ state.beam ? `to ${state.beam}, ` : "" }}after the selected step. Point at a step to read what it does.</template>
+          <!-- All in one place, one seen: the menu grows upwards, so a longer text would move the buttons under the pointer. -->
+          <div class="jd-catalogue-help">
+            <p v-for="kind in shown.flatMap((category) => category.kinds)" :key="kind.key" :class="{ 'jd-seen': kind.key === pointed }">
+              <strong>{{ kind.label }}</strong>: {{ kind.help }}
+              <em v-if="kind.makes"> Later steps use what it makes by name.</em>
+            </p>
+            <p :class="{ 'jd-seen': !pointedKind }">Added {{ state.beam ? `to ${state.beam}, ` : "" }}after the selected step. Point at a step to read what it does.</p>
+          </div>
           <button v-if="shown.length < catalogue.length" class="jd-tool" @click="everything = true">Planes, measurements and anchors…</button>
         </footer>
       </div>

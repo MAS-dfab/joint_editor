@@ -785,6 +785,20 @@ textarea.jd-input {
   font-size: 12px;
 }
 
+.jd-catalogue-help {
+  display: grid;
+}
+
+.jd-catalogue-help > p {
+  grid-area: 1 / 1;
+  margin: 0;
+  visibility: hidden;
+}
+
+.jd-catalogue-help > p.jd-seen {
+  visibility: visible;
+}
+
 .jd-catalogue footer strong {
   color: var(--foreground);
 }
