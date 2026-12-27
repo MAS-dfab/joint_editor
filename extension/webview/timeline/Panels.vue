@@ -1,26 +1,19 @@
 <template>
   <Teleport v-if="bridge && bridge.module" to="body">
     <JointBar />
-    <aside v-if="state && tabs.length" class="jd-theme jd-column">
-      <div class="jd-box-panel">
-        <div class="jd-tabs" role="tablist">
-          <button v-for="name in tabs" :key="name" type="button" role="tab" :aria-selected="name === tab && !folded" @click="choose(name)">{{ name }}</button>
-          <button type="button" class="jd-fold" :title="folded ? 'Open the panel' : 'Fold the panel'" @click="folded = !folded">
-            <ChevronDown v-if="folded" class="size-4" />
-            <ChevronUp v-else class="size-4" />
-          </button>
-        </div>
-        <div v-if="!folded" class="jd-scroll">
-          <BasePanel v-if="tab === 'Joint' && state.base" />
-          <SetupPanel v-else-if="tab === 'Joint'" />
-          <ParametersPanel v-else-if="tab === 'Parameters'" />
-          <StepPanel v-else />
-        </div>
+    <aside v-if="state" class="jd-theme jd-column">
+      <div class="jd-column-head">
+        <strong :class="{ 'jd-as-written': !designer.file.looking }">{{ title }}</strong>
+        <button type="button" class="jd-slash" @click="fold">{{ folded ? "numbers" : "hide" }}</button>
       </div>
-    </aside>
-    <aside v-if="state && wide && state.selected" class="jd-theme jd-column jd-column-right">
-      <div class="jd-box-panel">
-        <div class="jd-scroll"><StepPanel /></div>
+      <div v-if="!folded" class="jd-scroll">
+        <BasePanel v-if="state.base" />
+        <SetupPanel v-else />
+        <template v-if="!designer.file.looking">
+          <button type="button" class="jd-slash jd-own-numbers" @click="own = !own">{{ own ? "hide my numbers" : "my numbers" }}</button>
+          <ParametersPanel v-if="own" />
+        </template>
+        <div v-if="state.selected" ref="chosen" class="jd-chosen"><StepPanel /></div>
       </div>
     </aside>
 
@@ -58,8 +51,8 @@
 <script setup lang="ts">
 /** All of it, around the view: the joint's panels on the left, the Fixtures and the timeline
  * along the bottom. Over code without a timeline, or in expert mode, only the Fixtures. */
-import { ChevronDown, ChevronUp, Lock, X } from "lucide-vue-next";
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { Lock, X } from "lucide-vue-next";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
 import BasePanel from "./BasePanel.vue";
 import FixtureStrip from "./FixtureStrip.vue";
@@ -70,8 +63,6 @@ import { designer, send } from "./state";
 import StepPanel from "./StepPanel.vue";
 import TimelinePanel from "./TimelinePanel.vue";
 
-/** From this width on the step has a column of its own, and the view is still the widest thing. */
-const WIDE = 1150;
 /** Below this the column would cover the joint, so it starts folded. */
 const NARROW = 800;
 
@@ -79,10 +70,16 @@ const bridge = computed(() => designer.bridge);
 const state = computed(() => designer.state);
 
 const width = ref(window.innerWidth);
-const wide = computed(() => width.value >= WIDE);
-const tabs = computed(() => ["Joint", ...(designer.file.looking ? [] : ["Parameters"]), ...(wide.value ? [] : ["Processing"])]);
-const tab = ref("Joint");
+/** Whether the numbers one named oneself are open. */
+const own = ref(false);
+const chosen = ref<HTMLElement | null>(null);
+const title = computed(() => {
+  const joint = designer.file.looking && designer.bridge?.library.find((one) => one.joint === state.value?.base?.joint);
+  return joint ? joint.title : state.value?.design.name;
+});
 const folded = ref(window.innerWidth < NARROW);
+/** Whether it was folded or opened by hand: then it stays so. */
+let byHand = false;
 /** Why the code can't go back to no-code as it is, while that is being asked about. */
 const refusal = ref<string | null>(null);
 
@@ -91,10 +88,9 @@ const noCodeHelp = computed(() =>
   bridge.value?.mode === "code" ? "This joint was written by hand, so it has no steps to edit" : "Build the joint from steps; the code is written for you",
 );
 
-/** Opens a tab; the one that is open folds. */
-function choose(name: string) {
-  folded.value = tab.value === name && !folded.value;
-  tab.value = name;
+function fold() {
+  byHand = true;
+  folded.value = !folded.value;
 }
 
 async function toNoCode() {
@@ -118,22 +114,15 @@ function drop() {
 watch(
   () => state.value?.selected,
   (selected) => {
-    if (!selected || wide.value) return;
-    tab.value = "Processing";
+    if (!selected) return;
     folded.value = false;
+    void nextTick(() => chosen.value?.scrollIntoView({ block: "nearest" }));
   },
 );
-watch(tabs, (now) => {
-  if (!now.includes(tab.value)) tab.value = "Joint";
-});
-watch(wide, (now) => {
-  if (now && tab.value === "Processing") tab.value = "Joint";
-});
 watch(
   [() => bridge.value?.mode, () => bridge.value?.module],
   () => {
     refusal.value = null;
-    tab.value = "Joint";
   },
 );
 watch(
@@ -159,6 +148,8 @@ watch(dock, (element, before) => {
 
 const resized = () => {
   width.value = window.innerWidth;
+  // The page can load before its tab has a size, so what it started with says little.
+  if (!byHand && width.value >= NARROW) folded.value = false;
 };
 const typing = (target: EventTarget | null) =>
   target instanceof HTMLElement && target.matches("input:not([type=range]):not([type=checkbox]), textarea, select");

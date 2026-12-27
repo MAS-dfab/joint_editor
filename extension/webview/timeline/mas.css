@@ -1,27 +1,38 @@
-/* This fork's look and what it leaves out, over Chen's styles rather than in them, so that his can still be merged. */
+/* This fork's look and what it leaves out, over Chen's styles rather than in them, so that his can still be merged.
+ *
+ * White, one typeface, lower case, thin lines. What can be clicked stands between slashes and is struck through
+ * under the pointer, as on kangoananya.github.io. Pink is only for what is chosen, and for the wood it takes. */
 
 @import "@fontsource/roboto-mono/latin-400.css";
 @import "@fontsource/roboto-mono/latin-500.css";
 
 html:root {
   --je-surface: #ffffff;
-  --je-border: #ddd6cd;
+  --je-border: #d9d9d9;
   --je-bar: #ffffff;
-  --je-bar-border: #ddd6cd;
-  --je-bar-text: #4a4038;
-  --je-text: #2a2420;
-  --je-muted: #7d7168;
-  --je-control: #f6f3ef;
-  --je-track: #e8e2da;
-  --je-on: #8b4513;
+  --je-bar-border: #d9d9d9;
+  --je-bar-text: #333333;
+  --je-text: #333333;
+  --je-muted: #767676;
+  --je-control: #f5f5f5;
+  --je-track: #e4e4e4;
+  --je-on: #333333;
   --je-on-text: #ffffff;
   --je-ok: #7b9a5b;
   --je-warn: #b57a00;
   --je-bad: #c62828;
-  --je-idle: #b5aaa0;
+  --je-idle: #b5b5b5;
   --je-font: "Roboto Mono", ui-monospace, monospace;
   --je-mono: "Roboto Mono", ui-monospace, monospace;
   --je-shadow: none;
+  --mas-link: #9b2226;
+  --mas-pink: #ff1493;
+  --mas-column: 290px;
+}
+
+::selection {
+  background: var(--mas-pink);
+  color: #ffffff;
 }
 
 /* Left out: how the lines of code are analysed, sections, labels, the blank, and the bar along the bottom. */
@@ -35,33 +46,232 @@ html:root {
   display: none !important;
 }
 
+/* ---- Words, links ---- */
+
+.jd-theme {
+  font-size: 12px;
+  text-transform: lowercase;
+}
+
+.jd-theme .jd-fixture {
+  text-transform: lowercase;
+}
+
+/* Names in the code are what they are. */
+.jd-theme .jd-as-written,
+.jd-theme input,
+.jd-theme textarea,
+.jd-theme code,
+.jd-theme .jd-mono,
+.jd-theme .jd-btlx,
+.jd-theme dl,
+.jd-theme .jd-error,
+.jd-theme .jd-banner {
+  text-transform: none;
+}
+
+.jd-theme *,
+html .je-toolbar,
+html .je-toolbar * {
+  border-radius: 0 !important;
+  font-family: var(--je-font);
+}
+
+.jd-theme .jd-swatch,
+.jd-theme .jd-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50% !important;
+}
+
+.jd-slash,
+.jd-timeline-add .jd-add-button,
+.jd-theme .jd-button {
+  flex: none;
+  border: none;
+  background: none;
+  color: var(--mas-link);
+  padding: 0;
+  font: inherit;
+  font-family: var(--je-font);
+  text-transform: lowercase;
+  white-space: nowrap;
+  cursor: pointer;
+  list-style: none;
+}
+
+.jd-theme .jd-button.jd-primary {
+  background: none;
+  color: var(--mas-link);
+}
+
+.jd-slash::before,
+.jd-slash::after,
+.jd-timeline-add .jd-add-button::before,
+.jd-timeline-add .jd-add-button::after,
+.jd-theme .jd-button::before,
+.jd-theme .jd-button::after {
+  content: "/";
+}
+
+.jd-slash:hover:not(:disabled),
+.jd-timeline-add .jd-add-button:hover,
+.jd-theme .jd-button:hover:not(:disabled) {
+  background: none;
+  text-decoration: line-through;
+  text-decoration-thickness: 1.2px;
+}
+
+.jd-theme :focus-visible {
+  outline: 1px solid var(--mas-pink);
+  outline-offset: 2px;
+}
+
+/* ---- Along the top: how they meet, which joint; how it is looked at, start from it ---- */
+
+.jd-bar {
+  position: fixed;
+  z-index: 1102;
+  top: 16px;
+  left: 20px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.jd-topology {
+  display: flex;
+  border: 1px solid var(--je-text);
+}
+
+.jd-topology button {
+  width: 34px;
+  height: 28px;
+  border: none;
+  background: var(--je-surface);
+  color: var(--je-text);
+  font: inherit;
+  text-transform: none;
+  cursor: pointer;
+}
+
+.jd-topology button[aria-checked="true"] {
+  background: var(--je-text);
+  color: #ffffff;
+  font-weight: 500;
+}
+
+.jd-bar .jd-bar-joint {
+  width: 220px;
+  height: 30px;
+  border: none;
+  border-bottom: 1px solid var(--je-text);
+  background: var(--je-surface);
+  color: var(--je-text);
+  padding: 0 2px;
+  font: inherit;
+  font-weight: 500;
+  text-transform: lowercase;
+}
+
+.jd-start {
+  position: fixed;
+  z-index: 1103;
+  top: 23px;
+  right: 20px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
 html .je-toolbar {
+  top: 12px;
+  right: 160px;
   left: auto;
-  right: 12px;
+  border: none;
+  background: none;
   transform: none;
+  text-transform: lowercase;
+}
+
+.je-toolbar .je-choice::before {
+  display: none;
 }
 
 html .je-toolbar [aria-label="Reference sides"] {
+  flex: none;
   width: auto;
-  gap: 6px;
-  padding: 0 8px;
+  gap: 7px;
+  background: none;
+  color: var(--je-text);
+  padding: 0;
+}
+
+html .je-toolbar [aria-label="Reference sides"] svg {
+  display: none;
+}
+
+html .je-toolbar [aria-label="Reference sides"]::before {
+  box-sizing: border-box;
+  flex: none;
+  width: 11px;
+  height: 11px;
+  border: 1px solid var(--je-text);
+  content: "";
+}
+
+html .je-toolbar [aria-label="Reference sides"][aria-pressed="true"]::before {
+  background: var(--je-text);
+  box-shadow: inset 0 0 0 2px #ffffff;
 }
 
 html .je-toolbar [aria-label="Reference sides"]::after {
   content: "reference sides";
 }
 
-.jd-dock {
-  bottom: 12px;
+html .je-toolbar .je-segments {
+  background: none;
+  padding: 0;
 }
+
+html .je-toolbar .je-segment {
+  background: none;
+  color: var(--je-muted);
+}
+
+html .je-toolbar .je-segment[aria-pressed="true"] {
+  color: var(--je-text);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+/* ---- On the right: the joint's numbers, then those of the processing chosen ---- */
 
 .jd-column {
-  top: 60px;
-  bottom: calc(20px + var(--je-dock, 0px));
+  top: 62px;
+  right: 20px;
+  bottom: calc(16px + var(--je-dock, 0px));
+  left: auto;
+  width: var(--mas-column);
 }
 
-.jd-column-right {
-  width: 330px;
+.jd-column-head {
+  display: flex;
+  justify-content: space-between;
+  padding-bottom: 8px;
+  pointer-events: auto;
+}
+
+.jd-column-head strong,
+.jd-machining-title,
+.jd-step-header strong {
+  font-weight: 500;
+}
+
+.jd-scroll {
+  background: color-mix(in srgb, #ffffff 88%, transparent);
+  padding: 0 6px 0 0;
+  pointer-events: auto;
+  scrollbar-width: thin;
 }
 
 .jd-panel,
@@ -70,146 +280,137 @@ html .je-toolbar [aria-label="Reference sides"]::after {
   font-size: 12px;
 }
 
-.jd-theme select,
-.jd-input,
-.jd-button,
-.jd-fixture,
-.jd-box-panel,
-.jd-dock,
-.jd-step,
-html .je-toolbar {
-  border-radius: 3px !important;
+.jd-own-numbers {
+  margin-top: 12px;
 }
 
-/* ---- Which joint ---- */
-
-.jd-bar {
-  position: fixed;
-  z-index: 1102;
-  top: 12px;
-  left: 12px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
+.jd-chosen {
+  margin-top: 14px;
+  border-top: 1px solid var(--je-border);
+  padding-top: 12px;
 }
 
-/* A narrow tab: the ways of looking go under the list of joints, over the view's right half. */
-@media (max-width: 900px) {
-  html .je-toolbar {
-    top: 60px;
-    left: auto;
-  }
-
-  .jd-column {
-    width: 250px;
-  }
-
-  .jd-bar-joint {
-    width: 210px !important;
-  }
-
-  .jd-steps .jd-empty {
-    display: none;
-  }
+.jd-panel {
+  gap: 10px;
 }
-
-.jd-bar-joint {
-  width: 290px;
-  height: 40px;
-  border: 1px solid var(--je-border);
-  background: var(--je-surface);
-  color: var(--je-text);
-  padding: 0 10px;
-  font: inherit;
-  font-weight: 500;
-}
-
-.jd-bar .jd-button {
-  height: 32px;
-}
-
-.jd-bar-topology {
-  border: 1px solid var(--je-border);
-}
-
-.jd-bar-topology button {
-  min-width: 34px;
-}
-
-.jd-segments button.jd-picked {
-  border-color: var(--je-on);
-}
-
-/* ---- An existing joint's numbers ---- */
 
 .jd-setting {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
-  border-top: 1px solid var(--je-border);
-  padding-top: 8px;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.jd-setting-what {
+  flex: 1;
+  min-width: 0;
+}
+
+.jd-setting-what .jd-slash {
+  margin-left: 8px;
+  font-size: 11px;
 }
 
 .jd-setting p,
 .jd-value-help {
-  margin: 0;
+  margin: 1px 0 0;
   color: var(--je-muted);
   font-size: 11px;
 }
 
-.jd-setting-head {
-  display: flex;
-  justify-content: space-between;
+.jd-setting-number {
+  display: grid;
+  grid-template-columns: 62px 18px;
+  column-gap: 5px;
 }
 
-.jd-setting-head strong {
-  font-weight: 500;
-}
-
-.jd-auto {
-  color: var(--je-muted);
-  font-size: 11px;
-}
-
-.jd-link {
-  border: none;
+/* The line under a number is the slider. */
+.jd-setting-number input[type="range"] {
+  grid-column: 1;
+  width: 100%;
+  height: 11px;
+  margin: -5px 0 0;
   background: none;
-  color: var(--je-on);
-  padding: 0;
-  font: inherit;
-  font-size: 11px;
-  text-decoration: underline;
-  cursor: pointer;
+  appearance: none;
+  cursor: ew-resize;
 }
 
-.jd-setting input[type="range"],
-.jd-slider input[type="range"] {
-  min-width: 0;
-  accent-color: var(--je-on);
+.jd-setting-number input[type="range"]::-webkit-slider-runnable-track {
+  height: 1px;
+  background: var(--je-text);
 }
 
-.jd-number {
-  width: 62px !important;
+.jd-setting-number input[type="range"]::-webkit-slider-thumb {
+  width: 5px;
+  height: 9px;
+  margin-top: -4px;
+  background: var(--je-text);
+  appearance: none;
+}
+
+.jd-setting:hover input[type="range"]::-webkit-slider-thumb {
+  background: var(--mas-pink);
+}
+
+.jd-theme .jd-input,
+.jd-theme .jd-panel select,
+.jd-theme .jd-field select {
+  height: 24px;
+  border: none;
+  border-bottom: 1px solid var(--je-text);
+  background: none;
+  padding: 0 2px;
+}
+
+.jd-theme textarea.jd-input {
+  height: auto;
+}
+
+.jd-theme .jd-setting-number .jd-input {
+  border-bottom: none;
   text-align: right;
 }
 
-.jd-setting .jd-unit {
-  width: 18px;
+.jd-setting select {
+  width: 100px !important;
 }
 
-/* ---- Processings ---- */
-
-.jd-base-step {
-  --jd-category: #a79c92;
-  background: #f3f0ec;
-  color: #6d635b;
-  cursor: pointer;
+.jd-setting-number .jd-unit {
+  align-self: center;
+  color: var(--je-muted);
 }
 
-.jd-step.jd-selected {
-  border-color: #ff1493;
-  box-shadow: 0 0 0 1px #ff1493;
+.jd-beam {
+  border: none;
+  padding: 0;
+}
+
+.jd-section h4 {
+  color: var(--je-muted);
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: lowercase;
+}
+
+.jd-segments {
+  border: none;
+  background: none;
+  padding: 0;
+}
+
+.jd-segments button {
+  border: 1px solid var(--je-border);
+}
+
+.jd-segments button.jd-picked {
+  border-color: var(--je-text);
+  background: none !important;
+}
+
+.jd-btlx {
+  display: flex;
+  justify-content: space-between;
+  margin: 6px 0;
 }
 
 .jd-machining dl {
@@ -222,7 +423,6 @@ html .je-toolbar {
 }
 
 .jd-machining dd {
-  font-family: var(--je-mono);
   text-align: right;
 }
 
@@ -230,6 +430,130 @@ html .je-toolbar {
   grid-column: 1 / -1;
   margin-bottom: 5px;
   text-align: left;
+}
+
+/* ---- Along the bottom: the beams, then the processings ---- */
+
+.jd-dock {
+  right: 0;
+  bottom: 0;
+  left: 0;
+  border: none;
+  border-top: 1px solid var(--je-border);
+  padding: 8px 12px 12px;
+}
+
+.jd-fixtures {
+  gap: 14px;
+}
+
+.jd-fixture-list {
+  flex: 0 1 auto;
+}
+
+.jd-fixture[aria-checked="true"] {
+  border-color: var(--je-text);
+  background: var(--je-control);
+}
+
+/* Only a joint that fails on some beams says so. */
+.jd-dot-ok,
+.jd-dot-pending {
+  display: none;
+}
+
+.jd-timeline {
+  align-items: center;
+  border: none;
+}
+
+.jd-timeline-tools {
+  flex-direction: row;
+  order: 3;
+  margin-left: auto;
+}
+
+.jd-timeline-add {
+  order: 2;
+}
+
+.jd-timeline .jd-steps {
+  flex: 0 1 auto;
+  order: 1;
+  min-height: 56px;
+}
+
+.jd-step,
+.jd-base-step {
+  --jd-category: transparent;
+  min-width: 112px;
+  border: 1px solid var(--je-border);
+  background: var(--je-surface);
+  box-shadow: none;
+  color: var(--je-text);
+  cursor: pointer;
+}
+
+.jd-base-step {
+  background: var(--je-control);
+}
+
+.jd-step .jd-card-icon {
+  display: none;
+}
+
+.jd-step .jd-step-number {
+  color: inherit;
+}
+
+.jd-step .jd-step-label {
+  font-weight: 500;
+}
+
+.jd-step.jd-selected {
+  border-color: var(--mas-pink);
+  box-shadow: inset 0 0 0 1px var(--mas-pink);
+}
+
+.jd-add-menu.jd-catalogue {
+  border: 1px solid var(--je-text);
+}
+
+.jd-catalogue h5 {
+  border: none;
+  color: var(--je-muted);
+  font-weight: 400;
+  text-transform: lowercase;
+}
+
+.jd-add-menu button svg {
+  color: var(--je-text) !important;
+}
+
+/* Names of the beams in the view. */
+.text-tag {
+  border: none !important;
+  background: none !important;
+  box-shadow: none !important;
+  color: var(--je-text) !important;
+  font-family: var(--je-font) !important;
+}
+
+/* A narrow tab: the ways of looking go under the list of joints. */
+@media (max-width: 900px) {
+  html:root {
+    --mas-column: 230px;
+  }
+
+  html .je-toolbar {
+    top: 50px;
+    right: auto;
+    left: 14px;
+  }
+
+  .jd-bar .jd-bar-joint {
+    width: 170px;
+  }
 }
 
 /* ---- Left out for now: rolling back, conditions, more than two beams, who faces whom ---- */
@@ -243,4 +567,10 @@ html .je-toolbar {
 .jd-panel .jd-topology,
 .jd-panel .jd-setup-hint {
   display: none !important;
+}
+
+/* The scrolling row cuts off what the toggles' own negative margin pulls out of it. */
+html .je-toolbar [aria-label="Reference sides"],
+html .je-toolbar .je-toggle:has([aria-label="Reference sides"]) {
+  margin-left: 0;
 }

@@ -4,12 +4,11 @@
     <p v-if="base.error" class="jd-error" role="alert">{{ base.error }}</p>
     <p v-if="!base.settings.length" class="jd-hint">It has no numbers of its own: everything follows from the beams.</p>
     <div v-for="one in base.settings" :key="one.name" class="jd-setting">
-      <div class="jd-setting-head">
-        <strong>{{ one.label }}</strong>
-        <button v-if="one.given" class="jd-link" title="Leave it to the joint again" @click="set(one, null)">reset</button>
-        <span v-else-if="one.default === null" class="jd-auto" title="The joint works it out from the beams">auto</span>
+      <div class="jd-setting-what">
+        <span>{{ one.label }}</span>
+        <button v-if="one.given" class="jd-slash" title="Leave it to the joint again" @click="set(one, null)">reset</button>
+        <p>{{ one.help }}</p>
       </div>
-      <p>{{ one.help }}</p>
       <label v-if="one.kind === 'bool'" class="jd-check">
         <input type="checkbox" :checked="Boolean(one.value)" @change="set(one, ($event.target as HTMLInputElement).checked)" />
         {{ one.value ? "yes" : "no" }}
@@ -17,10 +16,10 @@
       <select v-else-if="one.kind === 'choice'" :value="one.value ?? ''" @change="set(one, ($event.target as HTMLSelectElement).value)">
         <option v-for="option in one.options" :key="option" :value="option">{{ option }}</option>
       </select>
-      <div v-else class="jd-row">
-        <input type="range" class="jd-grow" :aria-label="one.label" :min="one.min ?? 0" :max="one.max ?? 100" :step="step(one)" :value="dragged[one.name] ?? one.value ?? one.min ?? 0" @input="slide(one, Number(($event.target as HTMLInputElement).value))" />
+      <div v-else class="jd-setting-number">
         <TextField class="jd-number" :model-value="number(dragged[one.name] ?? one.value)" @commit="set(one, $event)" />
         <span class="jd-unit">{{ { length: "mm", angle: "°" }[one.kind as string] ?? "" }}</span>
+        <input type="range" :aria-label="one.label" :min="one.min ?? 0" :max="one.max ?? 100" :step="step(one)" :value="dragged[one.name] ?? one.value ?? one.min ?? 0" @input="slide(one, Number(($event.target as HTMLInputElement).value))" />
       </div>
     </div>
   </div>

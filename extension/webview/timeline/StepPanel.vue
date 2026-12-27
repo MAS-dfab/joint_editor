@@ -34,7 +34,7 @@
                 @click="role !== value(field) && set(field.key, role)"
               >
                 <span class="jd-swatch" :style="{ background: roleColor(role) }" />
-                {{ role }}
+                {{ plain(role) }}
               </button>
             </div>
 
@@ -49,12 +49,12 @@
                 @click="toggle(field, role)"
               >
                 <span class="jd-swatch" :style="{ background: roleColor(role) }" />
-                {{ role }}
+                {{ plain(role) }}
               </button>
             </div>
 
             <div v-else-if="field.type === 'side'" class="jd-field">
-              <span>{{ field.label }} <em>of {{ beam }}</em></span>
+              <span>{{ field.label }} <em>of {{ plain(String(beam)) }}</em></span>
               <SidePicker :model-value="String(value(field))" :beam="beam" :step-id="step.id" :field="field.key" @pick="set(field.key, $event)" />
             </div>
 
@@ -143,7 +143,7 @@ import { CATEGORY_COLORS, STEP_ICONS } from "./icons";
 import ProcessingValues from "./ProcessingValues.vue";
 import ReferencePicker from "./ReferencePicker.vue";
 import SidePicker from "./SidePicker.vue";
-import { designer, roleColor, selectedStep, send, type FieldSpec } from "./state";
+import { designer, plain, roleColor, selectedStep, send, type FieldSpec } from "./state";
 import TextField from "./TextField.vue";
 
 const REFERENCE_TYPES = ["plane", "point", "pivot", "place", "direction", "axis"];

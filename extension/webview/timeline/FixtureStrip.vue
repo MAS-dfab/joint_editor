@@ -16,8 +16,8 @@
         {{ row.name }}
       </button>
     </div>
-    <button class="jd-tool" title="Duplicate this Fixture, to change the copy" :disabled="!form" @click="duplicate"><Copy class="size-4" /></button>
-    <button class="jd-tool" :aria-expanded="open" title="This Fixture's beams" :disabled="!form" @click="open = !open"><SlidersHorizontal class="size-4" /></button>
+    <button class="jd-slash" title="A copy of these beams, to change" :disabled="!form" @click="duplicate">copy</button>
+    <button class="jd-slash" :aria-expanded="open" title="How wide and high these beams are" :disabled="!form" @click="open = !open">beam sizes</button>
   </div>
 
   <div v-if="open && form" class="jd-theme jd-fixture-form" role="dialog" aria-label="Fixture">
@@ -53,7 +53,7 @@
 <script setup lang="ts">
 /** The Fixtures the joint is tried against (ADR-0019): how it came out on each, the one it is
  * drawn on, and the beams of that one. They are there for hand-written joints too. */
-import { Copy, SlidersHorizontal, Trash2 } from "lucide-vue-next";
+import { Trash2 } from "lucide-vue-next";
 import { computed, ref } from "vue";
 
 import { designer, send, type BridgeState, type FixtureRow } from "./state";
