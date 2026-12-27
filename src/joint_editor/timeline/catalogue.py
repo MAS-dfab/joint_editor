@@ -402,7 +402,7 @@ STEP_KINDS = {
             Field("offset", "Offset across", "expression", "0", section="More", unit="mm"),
             Field("rotation", "Rotation", "expression", "0", section="More", unit="°"),
             Field("radius", "Corner radius", "expression", "10", section="More", unit="mm"),
-            Field("side", "Slides in from", "side", "front", section="More"),
+            Field("side", "Slides in from side", "side", "front", section="More"),
         ],
     },
     "step_joint": {
