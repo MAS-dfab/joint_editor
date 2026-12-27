@@ -65,6 +65,10 @@ logger = logging.getLogger(__name__)
 # very first Run.
 DEFAULT_TIMEOUT = 10.0
 
+# For what a timeline wrote. It has no endless loop to stop, and a joint with curved walls takes a second or more
+# each time, several on a busy computer.
+TIMELINE_TIMEOUT = 15.0
+
 # How long a fresh subprocess may take to start and pay its imports, before
 # it counts as dead. Generous: a first start in a new environment also
 # compiles every module it imports.
@@ -328,25 +332,27 @@ class Worker:
             dead=lambda message: Evaluation(text=message, ok=False),
         )
 
-    def check(self, source: str, fixture: Fixture, *, filename: str = "<joint_module>") -> str | None:
+    def check(
+        self, source: str, fixture: Fixture, *, filename: str = "<joint_module>", timeout: float | None = None
+    ) -> str | None:
         """`joint_editor.run.check` in the subprocess; a death is what went wrong."""
-        return self._call("check", (source, fixture), {"filename": filename}, dead=lambda message: message)
+        return self._call("check", (source, fixture), {"filename": filename}, dead=lambda message: message, timeout=timeout)
 
     def timeline_view(self, design: dict, fixture: Fixture, selected: str | None) -> TimelineView | None:
         """`joint_editor.timeline.view.view` in the subprocess; `None` if it never came back."""
-        return self._call("timeline_view", (design, fixture, selected), {}, dead=lambda _: None)
+        return self._call("timeline_view", (design, fixture, selected), {}, dead=lambda _: None, timeout=TIMELINE_TIMEOUT)
 
     def timeline_offers(self, design: dict, fixture: Fixture, beam: str | None) -> dict[str, str] | None:
         """`joint_editor.timeline.offers.offers` in the subprocess; `None` if it never came back."""
-        return self._call("timeline_offers", (design, fixture, beam), {}, dead=lambda _: None)
+        return self._call("timeline_offers", (design, fixture, beam), {}, dead=lambda _: None, timeout=TIMELINE_TIMEOUT)
 
     def timeline_pick(self, design: dict, fixture: Fixture, request: dict) -> Pick | None:
         """`joint_editor.timeline.view.pick` in the subprocess; `None` if it never came back."""
-        return self._call("timeline_pick", (design, fixture, request), {}, dead=lambda _: None)
+        return self._call("timeline_pick", (design, fixture, request), {}, dead=lambda _: None, timeout=TIMELINE_TIMEOUT)
 
     def timeline_point_at(self, design: dict, fixture: Fixture, ref: str) -> Any:
         """`joint_editor.timeline.view.point_at` in the subprocess; `None` if it never came back."""
-        return self._call("timeline_point_at", (design, fixture, ref), {}, dead=lambda _: None)
+        return self._call("timeline_point_at", (design, fixture, ref), {}, dead=lambda _: None, timeout=TIMELINE_TIMEOUT)
 
     def _call(
         self, name: str, args: tuple, kwargs: dict, *, dead: Callable[[str], Any], timeout: float | None = None

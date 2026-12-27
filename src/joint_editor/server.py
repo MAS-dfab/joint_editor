@@ -172,6 +172,7 @@ from joint_editor.ui import EditorPanel
 from joint_editor.viewport import DEFAULT_HOST
 from joint_editor.viewport import DEFAULT_PORT
 from joint_editor.viewport import Viewport
+from joint_editor.worker import TIMELINE_TIMEOUT
 from joint_editor.worker import Worker
 
 if TYPE_CHECKING:
@@ -672,7 +673,7 @@ class Bridge:
             started = time.monotonic()
             try:
                 probe = self._probe
-                result = self._worker.run(runs, fixture, filename=module_path, probe=probe)
+                result = self._worker.run(runs, fixture, filename=module_path, probe=probe, timeout=self._leash())
             except (AmbiguousJointClassError, NoJointClassFoundError) as exc:
                 logger.info("no single Joint class in %s: %s", module_path, exc)
                 return False, [_diagnostic_dict(str(exc), "error")]
@@ -828,7 +829,7 @@ class Bridge:
             fixture = replace(named.fixture, params={**named.fixture.params, **overrides})
             if self._timeline.active:
                 fixture = replace(fixture, params={})
-            outcomes[named.id] = self._checker.check(source, fixture, filename=module_path)
+            outcomes[named.id] = self._checker.check(source, fixture, filename=module_path, timeout=self._leash())
             if self._checks.superseded:
                 return
         self._outcomes = outcomes
@@ -996,7 +997,7 @@ class Bridge:
                     self._send_timeline()
                     return
                 fixture = replace(base, params={**base.params, **overrides, **column.params})
-                problem = self._trialer.check(source, fixture, filename=module_path)
+                problem = self._trialer.check(source, fixture, filename=module_path, timeout=self._leash())
                 cells.setdefault(named.id, {})[column.id] = {
                     "status": "ok" if problem is None else "error",
                     "message": problem,
@@ -1123,6 +1124,10 @@ class Bridge:
         self._wire.send(
             {"event": "highlight", "path": self._module_path, "lines": None if lines is None else list(lines)}
         )
+
+    def _leash(self) -> float:
+        """How long a Run may take: longer for code the timeline wrote, which can't hang."""
+        return TIMELINE_TIMEOUT if self._timeline.active else LIVE_LOOP_TIMEOUT
 
     def _view_timeline(self) -> None:
         """Work out what the timeline shows on the Fixture last Run, and draw it. Callers hold the run lock."""

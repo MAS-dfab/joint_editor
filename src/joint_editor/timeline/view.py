@@ -11,6 +11,7 @@ made, and what the selected one removes.
 from __future__ import annotations
 
 import copy
+import pickle
 from dataclasses import dataclass
 from dataclasses import field
 from typing import TYPE_CHECKING
@@ -106,12 +107,12 @@ def on_fixture(design: dict, fixture: Fixture) -> dict:
 
 def view(design: dict, fixture: Fixture, selected: str | None) -> TimelineView:
     """Run `design`'s joint on `fixture` up to the marker, and describe it."""
-    return _Scene(design, fixture).view(selected)
+    return _scene(design, fixture).view(selected)
 
 
 def point_at(design: dict, fixture: Fixture, ref: str) -> Data | None:
     """What the reference `ref` names, as geometry to highlight."""
-    return _Scene(design, fixture).geometry(ref)
+    return _scene(design, fixture).geometry(ref)
 
 
 def pick(design: dict, fixture: Fixture, request: dict[str, Any]) -> Pick:
@@ -120,7 +121,21 @@ def pick(design: dict, fixture: Fixture, request: dict[str, Any]) -> Pick:
     `request["hits"]` is what is under the pointer, nearest first: a `beam`'s
     index or a drawn mark's `ref`, and the `point` hit, in viewer units.
     """
-    return _Scene(design, fixture).pick(request)
+    return _scene(design, fixture).pick(request)
+
+
+#: The scene shown last, and what it was made from: choosing a step or pointing at something changes neither.
+_LAST: dict[bytes, _Scene] = {}
+
+
+def _scene(design: dict, fixture: Fixture) -> _Scene:
+    """The scene of `design` on `fixture`: the last one again, if neither changed."""
+    made_from = pickle.dumps((design, fixture))
+    if made_from not in _LAST:
+        scene = _Scene(design, fixture)
+        _LAST.clear()
+        _LAST[made_from] = scene
+    return _LAST[made_from]
 
 
 class _Scene:
@@ -131,6 +146,7 @@ class _Scene:
         self.generated = generate(self.design, until_marker=True)
         self.preview = run(self.generated, self.design)
         self._removed: dict[int, list] = {}
+        self._blamed = False
         self.part: int | None = None
         self.joint: Joint | None = self.preview.joint
         self.location: Point | None
@@ -146,6 +162,7 @@ class _Scene:
 
     def view(self, selected: str | None) -> TimelineView:
         """The whole of it: the panels' state, and the marks. ``"s3:1"`` selects one of the two processings of a pair."""
+        self.part = None
         if selected and not selected.startswith("base:"):
             selected, _, part = selected.partition(":")
             self.part = int(part) if part else None
@@ -188,6 +205,9 @@ class _Scene:
 
     def _blame_features(self) -> None:
         """Mark the steps whose processings could not be cut, which is only tried once a beam is made."""
+        if self._blamed:
+            return
+        self._blamed = True
         step_of = {id(feature): step_id for step_id, made in self.preview.features.items() for _, feature in made}
         for role, beam in zip(self.design["roles"], self.preview.beams, strict=True):
             for feature, message in display.beam_mesh(beam)[1]:
@@ -306,7 +326,8 @@ class _Scene:
                 meshes = [plane]  # a cut where the beam ends already: show where it is
             elif display.feature_kind(feature) == "JackRafterCut":
                 marks.append(TimelineMark(display.cut_plane(feature, beam), display.REMOVED_COLOR, 0.18))
-            marks.extend(TimelineMark(mesh, display.REMOVED_COLOR, 0.55) for mesh in meshes)
+            # copies: what is drawn again needs a guid of its own, as the drawing before it is taken away by guid
+            marks.extend(TimelineMark(mesh.copy(), display.REMOVED_COLOR, 0.55) for mesh in meshes)
         return marks
 
     def _wood(self, feature: Any, beam: Any) -> list:

@@ -134,13 +134,13 @@ class _FakeWorker:
     def close(self):
         pass
 
-    def run(self, source, fixture, *, filename, probe=None):
+    def run(self, source, fixture, *, filename, probe=None, timeout=None):
         self.runs.append((filename, fixture.beams[0].width))
         self.before_run()
         failure = SyntaxFailure(message="broken", line=1) if "broken" in source else None
         return RunResult(beams=(), load_failure=failure)
 
-    def check(self, source, fixture, *, filename):
+    def check(self, source, fixture, *, filename, timeout=None):
         return None
 
 
