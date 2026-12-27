@@ -285,12 +285,15 @@ STEP_KINDS = {
     "double_cut": {
         "label": "Double cut",
         "category": "processing",
-        "help": "Cuts a beam's end with two planes at once (a Double Cut): the line where they meet must cross the beam.",
+        "help": "Cuts a beam's end with two planes at once (a Double Cut), to a point. A birdsmouth in the other beam takes it.",
         "fields": [
             Field("beam", "Apply on", "role", section="Apply on"),
             Field("plane_a", "First plane", "plane", section="Where"),
             Field("plane_b", "Second plane", "plane", section="Where"),
-            Field("keep", "Keep", "choice", "rest", section="Where", options=_KEEP),
+            Field("reach", "Reaches past them by", "expression", "0", section="Size", unit="mm"),
+            Field("turn_a", "First turned by", "expression", "0", section="Size", unit="°"),
+            Field("turn_b", "Second turned by", "expression", "0", section="Size", unit="°"),
+            Field("keep", "Keep", "choice", "rest", section="More", options=_KEEP),
         ],
     },
     "lap": {
@@ -407,6 +410,13 @@ ANCHOR_KINDS = {"face_anchor": "FACE", "axis_anchor": "AXIS", "point_anchor": "P
 REFERENCE_KINDS = tuple(kind for kind, spec in STEP_KINDS.items() if spec.get("makes"))
 EXTENSION_KINDS = tuple(kind for kind, spec in STEP_KINDS.items() if spec["category"] == "beams")
 FEATURE_KINDS = tuple(kind for kind, spec in STEP_KINDS.items() if spec["category"] == "processing")
+#: Processings that lengthen their beam as far as they need: there is a ``lengthen_<kind>`` in the codegen
+LENGTHENING_KINDS = (
+    "double_cut",
+)
+#: Processings shaping an end that meets the other beam, in both: where beams make a T there is one way round
+PAIR_KINDS = (
+)
 
 
 def makes(kind):

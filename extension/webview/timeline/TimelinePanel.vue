@@ -139,8 +139,13 @@ const query = ref("");
 const pointed = ref<string | null>(null);
 const search = ref<HTMLInputElement | null>(null);
 
-/** Not offered: a double cut has no start that works on its own yet; where beams cross there is no end to work on. */
-const left = computed(() => ["double_cut", ...(state.value?.design.topology === "X" ? ["slot", "tenon", "extend", "cut"] : [])]);
+/** Not offered where beams meet like this: where they cross there is no end to work on; a corner has no side for the other beam to go into. */
+const LEFT: Record<string, string[]> = {
+  L: [],
+  T: [],
+  X: ["slot", "tenon", "extend", "cut", "double_cut"],
+};
+const left = computed(() => LEFT[state.value?.design.topology ?? ""] ?? []);
 
 /** The kinds of step by category, as found by the search. */
 const catalogue = computed(() => {

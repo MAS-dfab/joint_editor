@@ -16,6 +16,7 @@ from joint_editor.timeline.catalogue import BEAM_POINTS
 from joint_editor.timeline.catalogue import EXTENSION_KINDS
 from joint_editor.timeline.catalogue import FEATURE_KINDS
 from joint_editor.timeline.catalogue import JOINT
+from joint_editor.timeline.catalogue import LENGTHENING_KINDS
 from joint_editor.timeline.catalogue import LONG_SIDES
 from joint_editor.timeline.catalogue import NEAREST
 from joint_editor.timeline.catalogue import OWN_NORMAL
@@ -129,6 +130,7 @@ class _Generator:
         self.points = set()  # (role, "joint_point"|"far_point") used
         self.keeps_rest = False  # whether a cut keeps the rest of its beam (the helper)
         self.faces_rest = False  # whether a double cut keeps the rest of its beam (the helper)
+        self.turns_planes = False  # whether a double cut turns its planes (the helper)
         self.uses_angle = checked.uses_angle()
         self.base = base_of(design)
         self.beams = "self.elements" if self.base else "self.beams"
@@ -778,7 +780,7 @@ class _Generator:
         return next(number for number, (s, _) in enumerate(self.checked.steps, start=1) if s is step)
 
     def write_extensions(self):
-        steps = [(s, f) for s, f in self.checked.steps if s["kind"] in EXTENSION_KINDS]
+        steps = [(s, f) for s, f in self.checked.steps if s["kind"] in EXTENSION_KINDS + LENGTHENING_KINDS]
         if not steps:
             return
         w = self.write
@@ -796,11 +798,25 @@ class _Generator:
                 w()
             w.owner = step["id"]
             level = self.write_step_start(step, fields, 3)
-            getattr(self, f"write_{step['kind']}")(step["fields"], fields, level)
+            does = "lengthen" if step["kind"] in LENGTHENING_KINDS else "write"
+            getattr(self, f"{does}_{step['kind']}")(step["fields"], fields, level)
             w.owner = None
         w("except Exception as error:", 2)
         w(f"raise BeamJoiningError(beams={self.beams}, joint=self, debug_info=str(error)) from error", 3)
         w()
+
+    def write_lengthening(self, beam, plane, level):
+        """Wood up to `plane` (code), if `beam` ends before it."""
+        w = self.write
+        w(f"start, end = {beam}.extension_to_plane({plane})", level)
+        w(f"{beam}.add_blank_extension(max(start, 0.0), max(end, 0.0), self.guid)", level)
+
+    def lengthen_into(self, plane, beam, by, level):
+        """Wood for what stands out past `plane` (code) by the expression `by`."""
+        w = self.write
+        w(f"plane = {plane}", level)
+        w(f"plane.point = plane.point - plane.normal * {_wrap(self.expression(by))}", level)
+        self.write_lengthening(beam, "plane", level)
 
     def write_extend(self, values, fields, level):
         beam = f"self.{values['beam']}"
@@ -831,7 +847,7 @@ class _Generator:
     def write_features(self):
         steps = [(s, f) for s, f in self.checked.steps if s["kind"] in FEATURE_KINDS]
         w = self.write
-        if not [s for s, _ in self.checked.steps if s["kind"] in EXTENSION_KINDS]:
+        if not [s for s, _ in self.checked.steps if s["kind"] in EXTENSION_KINDS + LENGTHENING_KINDS]:
             w("# ---- Joinery", 1)
             w()
         self.imports.add("from compas_timber.errors import BeamJoiningError")
@@ -869,6 +885,21 @@ class _Generator:
             w("if plane.normal.dot(far - plane.point) > 0:", 2)
             w("return Plane(plane.point, -plane.normal)", 3)
             w("return plane", 2)
+        if self.turns_planes:
+            self.imports.add("import math")
+            self.imports.add("from compas.geometry import Plane")
+            self.imports.add("from compas.geometry import Point")
+            self.imports.add("from compas.geometry import intersection_line_plane")
+            w()
+            w("def _turned(self, plane, beam, side_index, reach, angle, other_angle):", 1)
+            w('"""`plane` moved in by `reach`, and turned by `angle` (degrees) around the line across `beam` where its axis meets it."""', 2)
+            w("point = Point(*intersection_line_plane(beam.centerline, plane))", 2)
+            w("across = beam.ref_sides[side_index].yaxis", 2)
+            w("across = across - plane.normal * plane.normal.dot(across)", 2)
+            w("normal = plane.normal.rotated(math.radians(angle), across)", 2)
+            w("# DoubleCut tells a point from a notch by where the planes' points are: each on its own face of the point", 2)
+            w("aside = normal.cross(across).unitized() * (1 if angle > other_angle else -1)", 2)
+            w("return Plane(point - plane.normal * reach + aside, normal)", 2)
         if self.faces_rest:
             self.imports.add("from compas.geometry import Plane")
             w()
@@ -961,6 +992,14 @@ class _Generator:
         self.imports.add("from compas_timber.fabrication import DoubleCut")
         beam = f"self.{values['beam']}"
         planes = [self.plane(values["plane_a"]), self.plane(values["plane_b"])]
+        if any(fields[key].literal != 0 for key in ("reach", "turn_a", "turn_b")):
+            self.turns_planes = True
+            index, reach = self.index(values["beam"]), self.expression(fields["reach"])
+            turn_a, turn_b = self.expression(fields["turn_a"]), self.expression(fields["turn_b"])
+            planes = [
+                f"self._turned({planes[0]}, {beam}, {index}, {reach}, {turn_a}, {turn_b})",
+                f"self._turned({planes[1]}, {beam}, {index}, {reach}, {turn_b}, {turn_a})",
+            ]
         if values.get("keep", "rest") == "rest":
             self.faces_rest = True
             planes = [f"self._facing_rest({plane}, {beam})" for plane in planes]
@@ -968,6 +1007,9 @@ class _Generator:
         self.write(f"second = {planes[1]}", level)
         self.write(f"feature = DoubleCut.from_planes_and_beam([first, second], {beam})  # it finds the side it cuts from", level)
         self.write(f"self._add_feature({beam}, feature)", level)
+
+    def lengthen_double_cut(self, values, fields, level):
+        self.lengthen_into(self.plane(values["plane_a"]), f"self.{values['beam']}", fields["reach"], level)
 
     def write_slot(self, values, fields, level):
         self.imports.add("from compas_timber.fabrication import Slot")

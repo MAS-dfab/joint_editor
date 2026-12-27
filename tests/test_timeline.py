@@ -262,12 +262,10 @@ def test_a_number_outside_its_parameters_range_stays_code():
 
 
 # Steps that need a field picked before they work on a T: main_beam ends short of the joint's
-# point, where a drilling starts out, and the other two do the same with no beam chosen.
+# point, where a drilling starts out, and the other does the same with no beam chosen.
 UNFINISHED = {
     ("drilling", "main_beam"),
     ("slot", "main_beam"),
-    ("double_cut", "main_beam"),
-    ("double_cut", "cross_beam"),
 }
 
 
