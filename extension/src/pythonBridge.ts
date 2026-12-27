@@ -307,6 +307,11 @@ export class PythonBridge implements vscode.Disposable {
     return this.send(cmd, body);
   }
 
+  /** Writes a new joint; rejects with why it could not. */
+  async create(body: Record<string, unknown>): Promise<string> {
+    return ((await this.send("new", body)).paths as string[])[0];
+  }
+
   private send(cmd: string, payload: Record<string, unknown>, quiet = false): Promise<Record<string, unknown>> {
     if (this.disposed || !this.process.stdin) {
       return Promise.reject(new Error("joint-editor bridge is not running"));

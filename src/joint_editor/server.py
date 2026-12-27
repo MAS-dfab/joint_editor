@@ -153,6 +153,8 @@ from joint_editor.result import DebugMark
 from joint_editor.situation import arrange
 from joint_editor.situation import situation
 from joint_editor.situation import with_beams
+from joint_editor.starter import scaffold_like
+from joint_editor.starter import scaffold_timeline
 from joint_editor.stock import FixtureChoice
 from joint_editor.stock import choose_fixture
 from joint_editor.stock import fixtures_for
@@ -1005,6 +1007,15 @@ class Bridge:
         self._trials = {**self._trials, "status": "done", "cells": cells}
         self._send_timeline()
 
+    def handle_new(self, request: dict) -> dict:
+        """Write a new joint, from a template or like another: `joint-editor new`, in the Python that runs already."""
+        target, suffix = Path(request["module_path"]), request["fixture_suffix"]
+        if request.get("like"):
+            paths = scaffold_like(target, Path(request["like"]), fixture_suffix=suffix)
+        else:
+            paths = scaffold_timeline(target, request["timeline"], fixture_suffix=suffix)
+        return {"paths": [str(path) for path in paths]}
+
     # ---- The timeline (ADR-0020) ----------------------------------------------------------------
 
     def handle_timeline(self, request: dict) -> dict:
@@ -1302,6 +1313,7 @@ HANDLERS = {
     "agent_show": Bridge.handle_agent_show,
     "agent_clear": Bridge.handle_agent_clear,
     "timeline": Bridge.handle_timeline,
+    "new": Bridge.handle_new,
 }
 
 

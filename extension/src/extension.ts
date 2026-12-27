@@ -533,6 +533,23 @@ async function newJointAt(target: vscode.Uri, template?: string): Promise<void> 
 
 /** Has `joint-editor new` write a joint at `target`; undefined once it was said why it could not. */
 async function createJoint(target: vscode.Uri, how: string[]): Promise<vscode.Uri | undefined> {
+  // The bridge that is to show it can write it as well: a Python of its own takes seconds to start.
+  if (how[0] === "--timeline" || how[0] === "--like") {
+    let running: PythonBridge;
+    try {
+      running = await ensureBridge(target);
+    } catch {
+      return undefined; // already reported
+    }
+    try {
+      const body = { module_path: target.fsPath, fixture_suffix: fixtureSuffix(target), [how[0].slice(2)]: how[1] };
+      return vscode.Uri.file(await running.create(body));
+    } catch (error) {
+      void vscode.window.showErrorMessage(`Joint Editor: ${(error as Error).message}`);
+      return undefined;
+    }
+  }
+
   let pythonPath: string;
   try {
     ({ pythonPath } = await pythonForRuns(target));
