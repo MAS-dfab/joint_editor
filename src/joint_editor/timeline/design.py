@@ -16,7 +16,6 @@ from joint_editor.timeline.catalogue import ANCHOR_KINDS
 from joint_editor.timeline.catalogue import AXIS
 from joint_editor.timeline.catalogue import BEAM_POINTS
 from joint_editor.timeline.catalogue import CATEGORIES
-from joint_editor.timeline.library import LIBRARY
 from joint_editor.timeline.catalogue import EXTENSION_KINDS
 from joint_editor.timeline.catalogue import FEATURE_KINDS
 from joint_editor.timeline.catalogue import JOINT
@@ -36,6 +35,7 @@ from joint_editor.timeline.expressions import RESERVED
 from joint_editor.timeline.expressions import Expression
 from joint_editor.timeline.expressions import ExpressionError
 from joint_editor.timeline.expressions import is_identifier
+from joint_editor.timeline.library import LIBRARY
 
 #: The design format's version, kept in every file
 VERSION = 2

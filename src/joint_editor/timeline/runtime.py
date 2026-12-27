@@ -22,10 +22,10 @@ from compas_timber.model import TimberModel
 from joint_editor.timeline.catalogue import ANCHOR_KINDS
 from joint_editor.timeline.catalogue import makes
 from joint_editor.timeline.codegen import FILENAME
-from joint_editor.timeline.design import base_of
 from joint_editor.timeline.design import FEATURE_KINDS
 from joint_editor.timeline.design import REFERENCE_KINDS
 from joint_editor.timeline.design import STEP_KINDS
+from joint_editor.timeline.design import base_of
 from joint_editor.timeline.design import side_index
 from joint_editor.timeline.design import side_of
 
