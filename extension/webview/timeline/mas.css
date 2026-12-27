@@ -644,3 +644,24 @@ details.jd-section > summary {
   width: fit-content;
   margin-bottom: 6px;
 }
+
+/* What a step uses: words, not boxes. */
+.jd-card-uses code,
+.jd-card-uses code:hover {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: inherit;
+  font-family: var(--je-font);
+  font-size: 11px;
+}
+
+.jd-card-uses code + code::before {
+  content: "\00b7  ";
+}
+
+.jd-theme input[type="range"],
+.jd-theme input[type="checkbox"],
+.jd-theme input[type="radio"] {
+  accent-color: #333333;
+}

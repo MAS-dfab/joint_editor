@@ -866,6 +866,7 @@ class Bridge:
             return
         if action == "fixture":
             self._chosen[module_path] = data["id"]
+            self._viewport.expect_other_beams()
             self._trial_view = None  # back on the strip
         else:
             named = next((one for one in self._fixtures if one.id == self._chosen.get(module_path)), None)

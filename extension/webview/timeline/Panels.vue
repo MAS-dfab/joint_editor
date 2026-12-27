@@ -125,6 +125,10 @@ watch(
     refusal.value = null;
   },
 );
+// A joint's own parameters are what one came to change: open, if it has any.
+watch([() => bridge.value?.module, () => Boolean(state.value)], () => {
+  own.value = state.value?.design.parameters.some((one) => one.exposed) ?? false;
+}, { immediate: true });
 watch(
   () => Boolean(state.value),
   (on) => {

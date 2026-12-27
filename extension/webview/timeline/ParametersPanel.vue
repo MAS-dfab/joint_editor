@@ -3,6 +3,7 @@
     <ul class="jd-parameters">
       <li
         v-for="(parameter, index) in state.design.parameters"
+        v-show="parameter.exposed || workedOut || error(parameter.name) || selected === `param:${parameter.name}`"
         :key="index"
         class="jd-parameter"
         :class="{ 'jd-parameter-error': error(parameter.name), 'jd-parameter-selected': selected === `param:${parameter.name}` }"
@@ -23,7 +24,7 @@
         </div>
         <p v-if="error(parameter.name)" class="jd-error">{{ error(parameter.name) }}</p>
         <ParameterSlider
-          v-if="parameter.kind !== 'bool'"
+          v-if="parameter.kind !== 'bool' && isNumber(parameter)"
           :parameter="parameter"
           @set="(field, value) => set(index, field, value)"
           @slide="(value) => send('set_parameter', { index, field: 'expression', value, merge: `slide:${index}` })"
@@ -45,6 +46,7 @@
       </li>
     </ul>
     <div class="jd-actions">
+      <button v-if="hidden" class="jd-slash" title="Those that are worked out inside the joint, not set from outside" @click="workedOut = !workedOut">{{ workedOut ? "less" : `${hidden} more` }}</button>
       <button class="jd-slash" title="A name and a value, as in Python: use the name in any field" @click="send('add_parameter', { kind: 'number' })">add a parameter</button>
     </div>
     <div v-if="measurements.length" class="jd-measurements">
@@ -105,6 +107,14 @@ const measurements = computed(() => {
     }));
 });
 const selected = ref<string | null>(null);
+/** Whether those that nobody sets, because the joint works them out, are shown too. */
+const workedOut = ref(false);
+const hidden = computed(() => state.value?.design.parameters.filter((parameter) => !parameter.exposed).length ?? 0);
+
+/** Not an expression: only a number has a slider. */
+function isNumber(parameter: Parameter) {
+  return parameter.expression.trim() !== "" && Number.isFinite(Number(parameter.expression));
+}
 
 function error(name: string) {
   return state.value?.errors[`param:${name}`];

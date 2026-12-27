@@ -181,6 +181,10 @@ const sections = computed(() => {
   if (state.value?.design.roles.length === 2) {
     fields = fields.filter((field) => field.key !== "other"); // there is only one other beam
   }
+  if (step.value?.fields.corners && step.value.kind === "room") {
+    const following = ["play", "inclination", "slope", "lean", "turned", "along", "across"];
+    fields = fields.filter((field) => !following.includes(field.key)); // drawn by its corners, it doesn't follow the other beam
+  }
   if (kind.value?.parts.length) {
     fields = fields.filter((field) => field.type !== "role"); // each of its two nodes says its beam
   }

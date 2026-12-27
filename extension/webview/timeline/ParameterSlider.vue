@@ -54,7 +54,7 @@ let latest: number | null = null;
 const value = computed(() => Number(props.parameter.expression));
 const isNumber = computed(() => props.parameter.expression.trim() !== "" && Number.isFinite(value.value));
 const shown = computed(() => dragging.value ?? (isNumber.value ? value.value : range.value.low));
-const step = computed(() => (props.parameter.kind === "number" ? 0.1 : props.parameter.kind === "angle" ? 1 : 0.5));
+const step = computed(() => (props.parameter.kind === "number" ? (range.value.high - range.value.low <= 2 ? 0.01 : 0.1) : props.parameter.kind === "angle" ? 1 : 0.5));
 
 /** A range around `current`, for a parameter without a minimum or maximum. */
 function around(current: number) {
@@ -84,7 +84,7 @@ const range = computed(() => {
 });
 
 function format(value: number) {
-  return Number.isInteger(value) ? String(value) : value.toFixed(1);
+  return String(Number(value.toFixed(2)));
 }
 
 function hold() {

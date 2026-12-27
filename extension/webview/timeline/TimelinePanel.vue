@@ -243,9 +243,10 @@ function numberOf(index: number) {
   return (state.value?.base?.processings.length ?? 0) + before + 1;
 }
 
-/** The parameters, measurements, planes and points of earlier steps it uses. */
+/** The parameters, measurements, planes and points of earlier steps it uses; not what the joint works out by itself. */
 function usesOf(step: Step) {
-  return state.value?.uses[step.id] ?? [];
+  const inside = state.value?.design.parameters.filter((one) => !one.exposed).map((one) => one.name) ?? [];
+  return (state.value?.uses[step.id] ?? []).filter((name) => !inside.includes(name));
 }
 
 function status(step: Step) {

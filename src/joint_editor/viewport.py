@@ -420,6 +420,8 @@ class Viewport:
         self._last_mesh_by_index: dict[int, Mesh] = {}
         self._shown_beam_meshes: list[Mesh] = []
         self._framed = False
+        self._framed_on: tuple[Point, float] | None = None  # the middle and radius the camera was put on
+        self._other_beams = False
         self._ref_side_geometry: list[Line | Mesh] = []
         # Whether Runs draw ref sides at all, and the last Run's, to redraw
         # from when they are switched back on. Locked because the switch is
@@ -544,9 +546,18 @@ class Viewport:
             self._push(result)
 
     def forget_beams(self) -> None:
-        """Stop remembering meshes to ghost, for a Run of another Joint Module: its beams are not these."""
+        """Stop remembering meshes to ghost, for a Run of another Joint Module: its beams are not these.
+
+        The camera goes to them as well.
+        """
         with self._push_lock:
             self._last_mesh_by_index.clear()
+            self._framed = False
+
+    def expect_other_beams(self) -> None:
+        """Another Fixture was chosen: the camera goes to its beams, if they are not where the last ones were."""
+        with self._push_lock:
+            self._other_beams = True
 
     def _push(self, result: RunResult) -> None:
         previously_shown = self._shown_beam_meshes
@@ -594,6 +605,11 @@ class Viewport:
 
         # First push only. After that the camera is the developer's - a Run
         # firing every 300 ms must never yank a view they just set up.
+        if self._other_beams and self._framed_on is not None and (sphere := self._bounding_sphere()):
+            (middle, radius), (before, radius_before) = sphere, self._framed_on
+            if middle.distance_to_point(before) > radius_before / 4 or not 0.5 < radius / radius_before < 2:
+                self._framed = False
+        self._other_beams = False
         if not self._framed:
             self._framed = self.frame_camera(result)
 
@@ -660,18 +676,10 @@ class Viewport:
         back along the viewer's own default view direction, so the result is
         the familiar three-quarter view at a distance that suits the beams.
         """
-        points = [
-            mesh.vertex_coordinates(vertex)
-            for mesh in self._shown_beam_meshes
-            for vertex in mesh.vertices()
-        ]
-        if not points:
+        sphere = self._bounding_sphere()
+        if sphere is None:
             return False
-
-        low = [min(p[axis] for p in points) for axis in range(3)]
-        high = [max(p[axis] for p in points) for axis in range(3)]
-        center = Point(*[(low[axis] + high[axis]) / 2.0 for axis in range(3)])
-        radius = max(math.dist(low, high) / 2.0, 1e-6)
+        center, radius = self._framed_on = sphere
 
         distance = radius / math.sin(math.radians(CAMERA_FOV / 2.0)) * CAMERA_MARGIN
         direction = Vector(*CAMERA_DIRECTION)
@@ -681,6 +689,20 @@ class Viewport:
         self._connection.camera_target = center
         self._connection.camera_position = center + direction * distance
         return True
+
+    def _bounding_sphere(self) -> tuple[Point, float] | None:
+        """The middle and the radius of the beams that are shown, if any are."""
+        points = [
+            mesh.vertex_coordinates(vertex)
+            for mesh in self._shown_beam_meshes
+            for vertex in mesh.vertices()
+        ]
+        if not points:
+            return None
+        low = [min(p[axis] for p in points) for axis in range(3)]
+        high = [max(p[axis] for p in points) for axis in range(3)]
+        center = Point(*[(low[axis] + high[axis]) / 2.0 for axis in range(3)])
+        return center, max(math.dist(low, high) / 2.0, 1e-6)
 
     def _push_ref_sides(self, result: RunResult) -> None:
         """Draw every beam's reference sides as highlighted, indexed faces with their frames.

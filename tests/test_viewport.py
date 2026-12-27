@@ -514,6 +514,19 @@ def test_framing_happens_once_and_then_leaves_the_camera_alone():
     assert first_position is not None
 
 
+@pytest.mark.parametrize(("length", "goes"), [(1000, False), (1100, False), (4000, True)])
+def test_another_fixture_moves_the_camera_only_if_its_beams_are_elsewhere(length, goes):
+    connection = _FakeConnection()
+    viewport = Viewport(connection, spawned=False)
+    viewport.push(RunResult(beams=(BeamResult(mesh=_beam_mesh(1000), role="main_beam", live=True),)))
+    connection.camera_position = "moved by the developer"
+
+    viewport.expect_other_beams()
+    viewport.push(RunResult(beams=(BeamResult(mesh=_beam_mesh(length), role="main_beam", live=True),)))
+
+    assert (not isinstance(connection.camera_position, str)) is goes
+
+
 def test_a_bigger_model_is_framed_from_further_out():
     positions = []
     for length in (1000, 4000):
