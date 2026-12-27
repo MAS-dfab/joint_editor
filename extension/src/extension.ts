@@ -558,7 +558,7 @@ async function showJoint(document: vscode.TextDocument): Promise<void> {
     await jointModules.check(document, "", fixtureSuffix(document.uri)); // its Fixture beside it settles it
     await triggerRun(document.uri, document.getText(), fixturePathForModule(document.uri, fixtureSuffix(document.uri)));
     viewportOpened = true;
-    viewer.open();
+    viewer.open(isInATab(document.uri));
   });
 }
 
@@ -569,7 +569,7 @@ async function showJoint(document: vscode.TextDocument): Promise<void> {
  */
 function openViewport(resource: vscode.Uri): void {
   if (config(resource).get<string>("viewportLocation", "editor") !== "none") {
-    viewer.open();
+    viewer.open(isInATab(resource));
   }
 }
 

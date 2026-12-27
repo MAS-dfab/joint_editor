@@ -141,16 +141,17 @@ export class ViewerPanel implements vscode.Disposable {
     return this.panel !== undefined && !this.panel.visible && this.panel.viewColumn === column;
   }
 
-  open(): void {
+  /** Shows the page: `beside` the code, or, where that has no tab, in place of what is open. */
+  open(beside = true): void {
     if (this.panel) {
-      this.panel.reveal(vscode.ViewColumn.Beside, true);
+      this.panel.reveal(undefined, true); // where it is: moved, the page would start over
       return;
     }
     const media = vscode.Uri.joinPath(this.extensionUri, "media");
     const panel = vscode.window.createWebviewPanel(
       "jointEditorMas.viewport",
       "Joint Editor",
-      { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true },
+      { viewColumn: beside ? vscode.ViewColumn.Beside : vscode.ViewColumn.Active, preserveFocus: true },
       { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [media] },
     );
     this.panel = panel;

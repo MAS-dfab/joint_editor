@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+from dataclasses import replace
 
 import pytest
 from compas_timber import connections
@@ -8,6 +9,8 @@ from compas_timber.model import TimberModel
 
 from joint_editor.fixture_file import own_fixtures
 from joint_editor.fixture_file import read_timeline
+from joint_editor.loop import diagnostics_from_result
+from joint_editor.run import run
 from joint_editor.starter import scaffold_like
 from joint_editor.starter import scaffold_timeline
 from joint_editor.stock import stock_fixture
@@ -106,6 +109,14 @@ def test_starting_from_it_adds_after_its_own_processings(joint, tmp_path):
     assert not errors
     assert "Drilling" in [feature.PROCESSING_NAME for feature in beams[1].features]
     assert sum(len(beam.features) for beam in beams) == len(before) + 1
+
+
+@pytest.mark.parametrize("joint", LIBRARY)
+def test_runs_with_its_beams_given_by_name(joint, tmp_path):
+    path, fixture = fixture_of(joint, tmp_path)
+    named = replace(fixture, role_bindings={"main_beam": 0, "cross_beam": 1})
+    result = run(path.read_text(encoding="utf-8"), named, filename=str(path))
+    assert not diagnostics_from_result(result)
 
 
 def test_a_number_can_be_set_and_left_to_the_joint_again():

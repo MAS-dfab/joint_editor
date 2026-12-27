@@ -319,7 +319,7 @@ class _Generator:
         self.imports.add(f"from compas_timber.connections import {base.joint}")
         w(f"class {self.design['name']}({base.joint}):")
         self.write_docstring(exposed)
-        if values or exposed:
+        if values or exposed or not base.names_beams:  # the base may call its beams beam_a and beam_b
             if exposed:
                 w("@property", 1)
                 w("def __data__(self):", 1)

@@ -94,6 +94,26 @@ html .je-toolbar {
   font-size: 12px;
 }
 
+/* A narrow tab: the ways of looking go under the list of joints, over the view's right half. */
+@media (max-width: 900px) {
+  html .je-toolbar {
+    top: 60px;
+    left: auto;
+  }
+
+  .jd-column {
+    width: 250px;
+  }
+
+  .jd-bar-joint {
+    width: 210px !important;
+  }
+
+  .jd-steps .jd-empty {
+    display: none;
+  }
+}
+
 .jd-bar-joint {
   width: 290px;
   height: 40px;

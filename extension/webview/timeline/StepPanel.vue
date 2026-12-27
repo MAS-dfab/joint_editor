@@ -4,8 +4,7 @@
       <ProcessingValues :processings="state.machining" />
     </template>
     <p v-else-if="!step" class="jd-hint">
-      Select a step in the timeline, or add one with + . Each step becomes lines of the
-      joint's code; the preview runs that code on the test beams.
+      Click a processing along the bottom to see its numbers and the wood it takes.
     </p>
     <template v-else>
       <header class="jd-step-header">
