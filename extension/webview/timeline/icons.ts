@@ -28,6 +28,7 @@ import {
   SquareDashed,
   Triangle,
   TriangleRight,
+  Waves,
 } from "lucide-vue-next";
 import type { Component } from "vue";
 
@@ -59,6 +60,7 @@ export const STEP_ICONS: Record<string, Component> = {
   ridge_lap: Layers2,
   scarf: Slash,
   contour: Hexagon,
+  surface: Waves,
   face_anchor: Grip,
   axis_anchor: MoveUp,
   point_anchor: Dot,

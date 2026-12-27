@@ -460,6 +460,20 @@ STEP_KINDS = {
             Field("across", "Move across the beam", "expression", "0", section="More", unit="mm"),
         ],
     },
+    "surface": {
+        "label": "Free surface",
+        "category": "processing",
+        "help": "A curved surface milled into a beam's side, from one of its edges to the other: a hollow, deepest in its middle.",
+        "fields": [
+            Field("beam", "Apply on", "role", section="Apply on"),
+            Field("side", "Into side", "side", "ref", section="Apply on"),
+            Field("length", "Length", "expression", section="Size", unit="mm", help="Along the beam"),
+            Field("depth", "Depth in the middle", "expression", section="Size", unit="mm"),
+            Field("depth_ends", "Depth at its ends", "expression", "0", section="Size", unit="mm"),
+            Field("twist", "Twist", "expression", "0", section="More", unit="mm", help="How much deeper one edge of the beam is than the other in the middle"),
+            Field("along", "Move along the beam", "expression", "0", section="More", unit="mm"),
+        ],
+    },
     "face_anchor": {
         "label": "Face anchor",
         "category": "fasteners",

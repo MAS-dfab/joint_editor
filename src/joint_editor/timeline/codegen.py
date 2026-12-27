@@ -1232,6 +1232,27 @@ class _Generator:
         w.call("feature = ", "FreeContour.from_polyline_and_element", args, level)
         w(f"self._add_feature({beam}, feature)", level)
 
+    def write_surface(self, values, fields, level):
+        self.imports.add("from compas_brep import NurbsSurface")
+        self.imports.add("from compas_timber.fabrication import FreeSurface")
+        w = self.write
+        beam = f"self.{values['beam']}"
+        index = self.index(values["beam"], values["side"])
+        self.write_side_centre(values, fields, level)
+        w(f"length, middle, ends = {self.expression(fields['length'])}, {self.expression(fields['depth'])}, {self.expression(fields['depth_ends'])}", level)
+        w(f"width = {beam}.get_dimensions_relative_to_side({index})[0] + 2  # just past both edges", level)
+        w("control = 2 * middle - ends  # the middle row pulls the surface halfway to it", level)
+        twist = "" if fields["twist"].literal == 0 else f" + {_wrap(self.expression(fields['twist']))} * across"
+        w("points = [", level)
+        w("[", level + 1)
+        w(f"centre + side.xaxis * (length * along) + side.yaxis * (width * across) - side.normal * (row{twist})", level + 2)
+        w("for across in (-0.5, 0.5)", level + 2)
+        w("]", level + 1)
+        w("for along, row in ((-0.5, ends), (0.0, control), (0.5, ends))", level + 1)
+        w("]", level)
+        w.call("feature = ", "FreeSurface.from_surface_and_element", ["NurbsSurface.from_points(points, 2, 1)", beam, f"ref_side_index={index}"], level)
+        w(f"self._add_feature({beam}, feature)", level)
+
     def write_cut(self, values, fields, level):
         self.imports.add("from compas_timber.fabrication import JackRafterCutProxy")
         beam = f"self.{values['beam']}"
