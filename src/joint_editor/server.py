@@ -727,7 +727,9 @@ class Bridge:
         """Run the buffer again in `delay` seconds, as it is then, replacing any such Run not yet due."""
         if self._fuse_timer is not None:
             self._fuse_timer.cancel()
-        self._fuse_timer = threading.Timer(max(delay, 0.0), lambda: self._knob_runs.submit(self._source))
+        # Windows' clock moves in steps of 15 ms: without waiting past one, the Run comes before the fuse is out.
+        delay = max(delay, 0.0) + 2 * time.get_clock_info("monotonic").resolution
+        self._fuse_timer = threading.Timer(delay, lambda: self._knob_runs.submit(self._source))
         self._fuse_timer.daemon = True
         self._fuse_timer.start()
 
