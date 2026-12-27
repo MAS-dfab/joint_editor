@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import copy
 import keyword
+import re
 from typing import Any
 
 from joint_editor.timeline import catalogue
@@ -23,6 +24,7 @@ from joint_editor.timeline.design import remove_role
 from joint_editor.timeline.design import rename_parameter
 from joint_editor.timeline.design import rename_references
 from joint_editor.timeline.design import rename_role
+from joint_editor.timeline.design import runs_along
 from joint_editor.timeline.library import setting
 
 # The topologies of two beams, L and T, and what each is called with a third beam.
@@ -130,6 +132,30 @@ def _add_step(design: dict, data: dict, selected: str | None) -> str:
     return step["id"]
 
 
+def _change_beam(design: dict, step: dict, field: str, value: str) -> None:
+    """Turn a step round for another beam, so that it still fits: what it started with becomes what it starts with
+    on that beam, and in what was changed since, the two beams change places."""
+    fields, before, owner = step["fields"], step["fields"][field], step["fields"].get("beam")
+    if before == value or before not in design["roles"]:
+        return
+    if field != "beam" and value != owner:
+        return  # a third beam to go into: nothing to turn round
+    position = _index(design, step["id"])
+    beam = value if field == "beam" else before
+    old = new_step(step["kind"], design, position, owner)["fields"]
+    new = new_step(step["kind"], design, position, beam)["fields"]
+    known = old.get("beam") == owner and new.get("beam") == beam
+    names = {before: value, value: before}
+    either = re.compile(rf"\b({re.escape(before)}|{re.escape(value)})\b")
+    for key, now in fields.items():
+        if not isinstance(now, str) or key == "name":
+            continue
+        if known and (now == old.get(key) or (step["kind"] == "lap" and key == "plane" and runs_along(now, owner))):
+            fields[key] = new[key]
+        elif not now.startswith("@"):
+            fields[key] = either.sub(lambda found: names[found[1]], now)
+
+
 def _set_step(design: dict, data: dict, _selected: str | None) -> None:
     step, field, value = design["steps"][_index(design, data["id"])], data["field"], data["value"]
     if field == "label":
@@ -142,11 +168,8 @@ def _set_step(design: dict, data: dict, _selected: str | None) -> None:
         if field == "name" and step["kind"] in REFERENCE_KINDS:
             value = _name(value)
             rename_references(design, step["fields"]["name"], value)
-        if step["kind"] == "room" and field == "beam" and value == step["fields"]["other"]:
-            # The two change places: it can't make room for itself.
-            before = step["fields"]["beam"]
-            step["fields"]["other"] = before
-            step["fields"]["depth"] = str(step["fields"]["depth"]).replace(f"{before}.", f"{value}.")
+        if field in ("beam", "into", "other") and value in design["roles"]:
+            _change_beam(design, step, field, value)
         step["fields"][field] = value
     else:
         message = f"unknown field {field!r}"

@@ -177,6 +177,28 @@ NEEDS = {
 }
 
 
+@pytest.mark.parametrize("topology", OFFERED)
+def test_a_processing_can_be_put_on_the_other_beam(topology):
+    for kind in OFFERED[topology]:
+        if topology == "T" and kind in ("tenon", "dovetail", "step_joint", "drilling"):
+            continue  # only the beam that ends there can have it, or be drilled
+        for first, then in (("main_beam", "cross_beam"), ("cross_beam", "main_beam")):
+            design, added = edited(template(f"scratch:{topology}"), "add_step", {"kind": kind, "beam": first})
+            started = edited(template(f"scratch:{topology}"), "add_step", {"kind": kind, "beam": then})[0]
+            turned, _ = edited(design, "set_step", {"id": added, "field": "beam", "value": then})
+            assert turned["steps"][0]["fields"] == started["steps"][0]["fields"], (kind, first)
+
+
+def test_a_changed_lap_can_be_put_on_the_other_beam():
+    design, added = edited(template("scratch:X"), "add_step", {"kind": "lap", "beam": "cross_beam"})
+    design, _ = edited(design, "set_step", {"id": added, "field": "depth", "value": "cross_beam.side_depth / 3"})
+    design, _ = edited(design, "set_step", {"id": added, "field": "beam", "value": "main_beam"})
+    assert design["steps"][0]["fields"]["depth"] == "main_beam.side_depth / 3"
+    assert view(design, stock_fixture("TOPO_X"), added).state["status"][added] == "ok"
+    design, _ = edited(design, "set_step", {"id": added, "field": "plane", "value": "main_beam.ref"})
+    assert "has to cross main_beam" in view(design, stock_fixture("TOPO_X"), added).state["errors"][added]
+
+
 @pytest.mark.parametrize(("topology", "kind"), [(t, k) for t, kinds in OFFERED.items() for k in kinds])
 def test_a_processing_takes_wood_as_soon_as_it_is_added(topology, kind):
     for beam in (None, "main_beam", "cross_beam"):
@@ -193,3 +215,11 @@ def test_a_processing_takes_wood_as_soon_as_it_is_added(topology, kind):
             if (kind, beam, named.name) == ("lap", "main_beam", "Sloped 30\u00b0"):
                 continue  # compas_timber leaves the beam whole here, without an error
             assert all(row["cuts"] for row in state["machining"]), (beam, named.name)
+
+
+def test_a_lap_on_its_own_side_works_again_on_the_other_beam():
+    design, added = edited(template("scratch:X"), "add_step", {"kind": "lap", "beam": "main_beam"})
+    design, _ = edited(design, "set_step", {"id": added, "field": "plane", "value": "main_beam.ref"})
+    for beam in ("cross_beam", "main_beam"):
+        design, _ = edited(design, "set_step", {"id": added, "field": "beam", "value": beam})
+        assert view(design, stock_fixture("TOPO_X"), added).state["status"][added] == "ok"

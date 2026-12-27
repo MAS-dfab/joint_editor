@@ -506,6 +506,11 @@ def _check_step(step, roles, result, taken):
     return expressions
 
 
+def runs_along(plane, beam) -> bool:
+    """Whether `plane` is one of the four long sides of `beam` itself, which never crosses it."""
+    return plane in {f"{beam}.{side}" for side in ("ref", "front", "opp", "back")}
+
+
 def _check_kind(kind, values):
     """What a kind of step needs besides each field being right."""
     if kind == "pocket":
@@ -527,6 +532,8 @@ def _check_kind(kind, values):
         raise ExpressionError("The tenon and the mortise go on two different beams")
     elif kind in ("dovetail", "step_joint", "ridge_lap") and values.get("beam") == values.get("into"):
         raise ExpressionError("Choose two different beams")
+    if kind == "lap" and runs_along(values.get("plane"), values.get("beam")):
+        raise ExpressionError(f"The lap's edge has to cross {values['beam']}, and its own side runs along it: choose a side of the other beam for From plane")
     if kind == "step_joint" and values.get("shape") == "double" and str(values.get("tenon", "0")).strip() != "0":
         raise ExpressionError("A small tenon goes with one step or one heel, not with both")
 
