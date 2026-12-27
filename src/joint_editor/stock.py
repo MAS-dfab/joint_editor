@@ -152,7 +152,14 @@ def fixtures_for(source: str, paired_path: str | Path) -> tuple[NamedFixture, ..
     and are left out where they cannot apply.
     """
     own = own_fixtures(paired_path)
-    return (*own, *(_sharing(own, _stock_for(source)) or ()))
+    named = {one.name: one.fixture.beams for one in own}
+    stock = _sharing(own, _stock_for(source)) or ()
+    # An existing joint may bring beams that are also shipped: offered once.
+    return (*own, *(one for one in stock if not _same_beams(named.get(one.name), one.fixture.beams)))
+
+
+def _same_beams(one: tuple | None, other: tuple) -> bool:
+    return one is not None and [repr(beam) for beam in one] == [repr(beam) for beam in other]
 
 
 def trial_fixtures(source: str, paired_path: str | Path) -> tuple[NamedFixture, ...]:

@@ -31,6 +31,8 @@ function colour(object: THREE.Object3D): number {
 function push(object: THREE.Object3D, back: number): void {
   for (const mesh of meshes(object)) {
     for (const material of [mesh.material].flat()) {
+      // What is laid over the beams hides nothing behind it, so two sides in one plane don't take turns either.
+      if (back < 0 && material.transparent && material.depthWrite) material.depthWrite = false;
       if (material.polygonOffset && material.polygonOffsetFactor === back) continue;
       material.polygonOffset = true;
       material.polygonOffsetFactor = back;

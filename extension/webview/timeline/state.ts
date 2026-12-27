@@ -151,6 +151,8 @@ export interface Base {
   joint: string;
   title: string;
   help: string;
+  /** What the beams have to be like, where it can't be made on all */
+  needs: string;
   settings: Setting[];
   processings: { id: string; beam: string; kind: string; label: string }[];
   error: string | null;

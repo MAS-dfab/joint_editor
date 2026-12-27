@@ -78,6 +78,7 @@ class Existing:
     names_beams: bool = True  # has main_beam and cross_beam
     names_sides: bool = True  # has main_beam_ref_side_index and cross_beam_ref_side_index
     beams: tuple[str, tuple[BeamSpec, ...]] | None = None
+    needs: str = ""  # what the beams have to be like, where it can't be made on any that meet so
 
 
 def _beams(name: str, main: tuple, cross: tuple, z_vector: tuple | None = None) -> tuple[str, tuple[BeamSpec, ...]]:
@@ -219,6 +220,7 @@ LIBRARY: dict[str, Existing] = {
                 (0, -0.573576, 0.819152),
             ),
             names_sides=False,
+            needs="A birdsmouth needs a beam that leans over the other one, as a rafter does.",
         ),
         Existing(
             "TStepJoint",
@@ -245,6 +247,7 @@ LIBRARY: dict[str, Existing] = {
                 ),
             ),
             beams=_beams("45\u00b0", ((500, 0, 0), (924.3, 424.3, 0)), ((0, 0, 0), (1000, 0, 0))),
+            needs="A step needs two beams that meet at a slant and lie flat in one plane, as at 60\u00b0 or 45\u00b0.",
         ),
         Existing(
             "TTenonMortiseJoint",

@@ -90,6 +90,15 @@ def feature_mesh(feature, beam):
     return to_viewer(Mesh.from_vertices_and_faces([Point(*v) for v in vertices], faces))
 
 
+def cut_plane(feature, beam):
+    """The plane a beam is cut with, larger than the beam, as a Mesh in viewer units: just off the cut, towards the waste."""
+    from compas.geometry import Plane
+
+    plane = feature.plane_from_params_and_beam(beam)
+    lifted = Plane(plane.point + plane.normal.unitized() * 0.5, plane.normal)
+    return plane_mesh(lifted, max(beam.width, beam.height) * 2.6)
+
+
 def removed_meshes(feature, beam):
     """The wood a feature takes from the uncut `beam`, as Meshes in viewer units; none if it takes nothing or fails."""
     blank = Brep.from_box(beam.blank.transformed(beam.transformation_to_local()))

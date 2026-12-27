@@ -226,9 +226,10 @@ class _Scene:
             "joint": base.joint,
             "title": base.title,
             "help": base.help,
+            "needs": base.needs,
             "settings": settings,
             "processings": processings,
-            "error": self.preview.errors.get("base"),
+            "error": (base.needs or self.preview.errors["base"]) if "base" in self.preview.errors else None,
         }
 
     def _features_of(self, selected: str | None) -> list:
@@ -298,6 +299,8 @@ class _Scene:
             meshes = self._wood(feature, beam)
             if not meshes and (plane := display.feature_mesh(feature, beam)) is not None:
                 meshes = [plane]  # a cut where the beam ends already: show where it is
+            elif display.feature_kind(feature) == "JackRafterCut":
+                marks.append(TimelineMark(display.cut_plane(feature, beam), display.REMOVED_COLOR, 0.18))
             marks.extend(TimelineMark(mesh, display.REMOVED_COLOR, 0.55) for mesh in meshes)
         return marks
 

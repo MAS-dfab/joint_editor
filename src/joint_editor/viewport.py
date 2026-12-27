@@ -98,6 +98,7 @@ BEAM_MATERIALS: dict[str, Material | None] = {
     "wireframe": Material(transparent=True, opacity=0.0),
     "ghosted": Material(color=Color(0.35, 0.7, 0.8), transparent=True, opacity=0.4),
 }
+GHOSTED_OPACITY = 0.45
 WIREFRAME_MATERIAL = LineMaterial(color=Color(0.1, 0.35, 0.45))
 
 # How far each reference-side axis line reaches from its frame's origin.
@@ -797,9 +798,12 @@ class Viewport:
             self._by_role = on
 
     def _role_material(self, index: int) -> Material | None:
-        if not self._by_role or self._render_mode != RENDER_MODES[0]:
+        color = ROLE_COLORS[index % len(ROLE_COLORS)]
+        if not self._by_role or self._render_mode == "wireframe":
             return None
-        return Material(color=ROLE_COLORS[index % len(ROLE_COLORS)])
+        if self._render_mode == "ghosted":
+            return Material(color=color, transparent=True, opacity=GHOSTED_OPACITY)
+        return Material(color=color)
 
     def beam_index(self, guid: str) -> int | None:
         """Which of the Fixture's beams the mesh with this guid is, if it is one."""

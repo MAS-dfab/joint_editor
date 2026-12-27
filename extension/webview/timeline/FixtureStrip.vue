@@ -9,8 +9,9 @@
         role="radio"
         class="jd-fixture"
         :aria-checked="row.id === fixtures.chosen"
+        :aria-disabled="impossible(row)"
         :title="tooltip(row)"
-        @click="send('fixture', { id: row.id })"
+        @click="choose(row)"
       >
         <span class="jd-dot" :class="`jd-dot-${row.status}`" />
         {{ row.name }}
@@ -66,7 +67,16 @@ const form = computed(() => props.fixtures.form);
 const chosen = computed(() => props.fixtures.list.find((row) => row.id === props.fixtures.chosen));
 
 const SUMMARY_HELP = "The joint is run on each of them. A green one ran without an error; whether it is a good joint there is for you to see.";
+/** Whether an existing joint can't be made on these beams: nothing to try there. One's own may still get to work on them. */
+function impossible(row: FixtureRow) {
+  return designer.file.looking && row.status === "error" && row.id !== props.fixtures.chosen;
+}
+function choose(row: FixtureRow) {
+  if (impossible(row)) designer.notice = designer.state?.base?.needs || row.message;
+  else void send("fixture", { id: row.id });
+}
 function tooltip(row: FixtureRow) {
+  if (impossible(row)) return designer.state?.base?.needs || row.message || "";
   const outcome = { ok: "The joint runs on it", error: row.message ?? "The joint fails on it", pending: "Being tried" }[row.status];
   return `${outcome}${row.own ? "" : "\nShips with Joint Editor"}`;
 }

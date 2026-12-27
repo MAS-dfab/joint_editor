@@ -456,6 +456,17 @@ html .je-toolbar .je-segment[aria-pressed="true"] {
   background: var(--je-control);
 }
 
+/* Beams an existing joint can't be made on. */
+.jd-fixture[aria-disabled="true"] {
+  border-style: dashed;
+  color: var(--je-idle);
+  cursor: not-allowed;
+}
+
+.jd-fixture[aria-disabled="true"] .jd-dot {
+  display: none;
+}
+
 /* Only a joint that fails on some beams says so. */
 .jd-dot-ok,
 .jd-dot-pending {
