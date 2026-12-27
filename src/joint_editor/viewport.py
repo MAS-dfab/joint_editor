@@ -14,8 +14,8 @@ nothing to re-send and is simply skipped.
 
 Reference sides (issue 04) are drawn the same way: each as a translucent
 `Mesh` patch over the whole face, its frame as ordinary `compas.geometry.
-Line`s (one per axis, colour-coded x/y/z) and its name (`RS1`..`RS6`) as a `TextTag` at the
-face's centre - `compas_threejs`'s own vocabulary rather than a bespoke
+Line`s (one per axis, colour-coded x/y/z) and its name (`RS1`..`RS6`) written on it in the
+browser - `compas_threejs`'s own vocabulary rather than a bespoke
 "frame" concept, mirroring how ghosting reuses `Material` instead of
 inventing one.
 
@@ -283,6 +283,11 @@ def _owned_guid(owner: Mesh | None) -> UUID:
     return fresh if owner is None else UUID(str(owner.guid)[:19] + str(fresh)[19:])
 
 
+def _ref_side_guid(owner: Mesh | None, index: int) -> UUID:
+    """A fresh guid for the patch over the ref side `index` of the beam `owner`, ending in ``51de`` and the index."""
+    return UUID(f"{str(_owned_guid(owner))[:23]}-51de{index:08d}")
+
+
 def _ref_side_patch(frame: Frame, center: Point, xsize: float, ysize: float) -> Mesh:
     """A quad over the whole of one ref side, lifted off the face. See `REF_SIDE_MATERIALS`.
 
@@ -416,7 +421,6 @@ class Viewport:
         self._shown_beam_meshes: list[Mesh] = []
         self._framed = False
         self._ref_side_geometry: list[Line | Mesh] = []
-        self._ref_side_tags: list[TextTag] = []
         # Whether Runs draw ref sides at all, and the last Run's, to redraw
         # from when they are switched back on. Locked because the switch is
         # flipped on the Panel's thread while a Run may be pushing on another;
@@ -689,14 +693,13 @@ class Viewport:
         glance. Its frame's axes are
         colour-coded `Line`s (x/y/z) at the frame's origin - the BTLx
         reference corner every processing is measured from - pointing along
-        that side's own axes. The index is a `TextTag`, a screen-space label
-        legible from any camera angle, at the face's centre and lifted off it
-        along its normal so it reads in front of the beam.
+        that side's own axes. Its name is written on the patch in the browser
+        (extension/webview/sides.ts), which knows the index by the patch's guid.
 
         Like beam meshes, the previous Run's patches and axes are removed once
         this Run's are up: every Run builds fresh ones with fresh GUIDs, and
         at 4 objects x 6 sides per beam they accumulate faster than anything
-        else on screen. Their tags can only be hidden.
+        else on screen.
 
         Nothing new is drawn while `hide_ref_sides` is in force - the
         previous frames still go.
@@ -709,9 +712,7 @@ class Viewport:
         """Replace the drawn frames with the last Run's, or with nothing if hidden. Callers hold the lock."""
         result = self._ref_sides_result
         previous_geometry = self._ref_side_geometry
-        previous_tags = self._ref_side_tags
         self._ref_side_geometry = []
-        self._ref_side_tags = []
 
         for index, beam in enumerate(result.beams if self._ref_sides_shown and result is not None else ()):
             owner = self._last_mesh_by_index.get(index)
@@ -721,7 +722,7 @@ class Viewport:
                 center = origin + frame.xaxis * (ref_side.xsize / 2.0) + frame.yaxis * (ref_side.ysize / 2.0)
 
                 patch = self._scaled(_ref_side_patch(frame, center, ref_side.xsize, ref_side.ysize))
-                patch._guid = _owned_guid(owner)  # noqa: SLF001 - compas has no guid setter
+                patch._guid = _ref_side_guid(owner, ref_side.index)  # noqa: SLF001 - compas has no guid setter
                 self._connection.add_geometry(patch, material=REF_SIDE_MATERIALS[ref_side.index])
                 self._ref_side_geometry.append(patch)
 
@@ -735,16 +736,8 @@ class Viewport:
                 self._connection.add_geometry(z_line, material=Z_AXIS_MATERIAL)
                 self._ref_side_geometry.extend((x_line, y_line, z_line))
 
-                tag_point = self._scaled_point(center + frame.zaxis * (REF_SIDE_AXIS_LENGTH * 0.25))
-                tag = TextTag(point=tag_point, text=f"RS{ref_side.index}")
-                tag.guid = str(_owned_guid(owner))
-                self._connection.add_tag(tag)
-                self._ref_side_tags.append(tag)
-
         for geometry in previous_geometry:
             self._connection.remove_object(geometry)
-        for tag in previous_tags:
-            self._connection.hide_tag(tag)
 
     def _push_debug_marks(self, result: RunResult) -> None:
         """Draw this Run's `DebugMark`s and remove every mark the previous `push()` drew.

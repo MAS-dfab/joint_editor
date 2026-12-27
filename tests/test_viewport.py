@@ -147,7 +147,15 @@ def _ref_side_beam(role: str) -> BeamResult:
     return BeamResult(mesh=_mesh(), role=role, live=True, ref_sides=frames)
 
 
-def test_every_ref_side_is_drawn_as_three_axis_lines_and_one_tag():
+def _names_of_ref_sides(connection) -> list[str]:
+    """Which sides the patches say they are: the browser writes the name on each, by the end of its guid."""
+    return [str(g.guid)[24:] for g, material in connection.calls if material in REF_SIDE_MATERIALS.values()]
+
+
+ALL_SIX = [f"51de{i:08d}" for i in range(1, 7)]
+
+
+def test_every_ref_side_is_drawn_as_three_axis_lines_and_says_which_it_is():
     connection = _FakeConnection()
     viewport = Viewport(connection, spawned=False)
 
@@ -155,11 +163,10 @@ def test_every_ref_side_is_drawn_as_three_axis_lines_and_one_tag():
 
     # one mesh push, plus 3 axis lines per ref side x 6 ref sides
     assert len(connection.calls) == 1 + 4 * 6
-    assert len(connection.tags) == 6
-    assert [tag.text for tag in connection.tags] == [f"RS{i}" for i in range(1, 7)]
+    assert _names_of_ref_sides(connection) == ALL_SIX
 
 
-def test_a_ref_side_is_highlighted_over_its_face_with_its_index_at_the_centre():
+def test_a_ref_side_is_highlighted_over_its_face_from_its_origin():
     connection = _FakeConnection()
     viewport = Viewport(connection, spawned=False)
     side = RefSideFrame(index=1, frame=Frame.worldXY(), xsize=100.0, ysize=40.0)
@@ -171,8 +178,8 @@ def test_a_ref_side_is_highlighted_over_its_face_with_its_index_at_the_centre():
     assert (min(xs) + max(xs)) / 2 == pytest.approx(0.05)  # centred on the face, in viewer units
     assert (min(ys) + max(ys)) / 2 == pytest.approx(0.02)
     assert min(zs) > 0  # lifted off the face, along its outward z
-    (tag,) = connection.tags
-    assert (tag.point.x, tag.point.y) == pytest.approx((0.05, 0.02))
+    assert patch.vertex_coordinates(0)[:2] == pytest.approx([0, 0])  # where its name is written
+    assert patch.vertex_coordinates(1)[:2] == pytest.approx([0.1, 0])
 
 
 def test_a_beams_ref_sides_carry_its_guid_prefix_so_the_viewer_can_move_them_with_it():
@@ -189,7 +196,7 @@ def test_a_beams_ref_sides_carry_its_guid_prefix_so_the_viewer_can_move_them_wit
     assert len(set(prefixes)) == 2
     assert all(str(beam.guid).endswith(BEAM_GUID_TAIL) for beam in beams)  # pickable in every render mode
     assert not any(str(o.guid).endswith(BEAM_GUID_TAIL) for o in owned)
-    assert sorted(str(o.guid)[:19] for o in owned) == sorted(prefixes * 6 * 5)
+    assert sorted(str(o.guid)[:19] for o in owned) == sorted(prefixes * 6 * 4)
     assert len({str(o.guid) for o in owned}) == len(owned)
 
 
@@ -235,13 +242,9 @@ def test_a_second_run_replaces_the_first_runs_ref_side_frames():
 
     viewport.push(RunResult(beams=(_ref_side_beam("main_beam"),)))
     lines_after_first = [geometry for geometry, _ in connection.calls if isinstance(geometry, Line)]
-    tags_after_first = list(connection.tags)
 
     viewport.push(RunResult(beams=(_ref_side_beam("main_beam"),)))
 
-    # Tags can only be hidden: compas_threejs has no call that removes one
-    # (ADR-0009).
-    assert connection.hidden_tags == tags_after_first
     for line in lines_after_first:
         assert any(line is removed for removed in connection.removed)
 
@@ -253,7 +256,6 @@ def test_ref_sides_are_drawn_even_for_a_stale_beam_with_no_mesh():
 
     viewport.push(RunResult(beams=(BeamResult(mesh=None, role="main_beam", live=False, ref_sides=frames),)))
 
-    assert len(connection.tags) == 6
     assert len(connection.calls) == 4 * 6  # no mesh, only the ref-side patches and axis lines
 
 
@@ -266,7 +268,6 @@ def test_hide_ref_sides_takes_away_only_ref_side_geometry_not_beam_meshes():
     viewport.hide_ref_sides()
 
     assert len(connection.removed) == 4 * 6
-    assert len(connection.hidden_tags) == 6
     assert connection.calls[0][0] not in connection.removed  # the beam mesh itself is never touched
 
 
@@ -291,7 +292,7 @@ def test_show_ref_sides_redraws_the_last_runs():
 
     viewport.show_ref_sides()
 
-    assert [tag.text for tag in connection.tags] == [f"RS{i}" for i in range(1, 7)]
+    assert _names_of_ref_sides(connection) == ALL_SIX
     assert len(connection.calls) == 1 + 4 * 6
 
 
