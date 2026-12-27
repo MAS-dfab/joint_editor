@@ -430,6 +430,20 @@ STEP_KINDS = {
             Field("flip", "The other way up", "bool", False, section="More"),
         ],
     },
+    "scarf": {
+        "label": "Scarf",
+        "category": "processing",
+        "help": "A long, sloped step on a beam's end, to join it lengthwise to a beam cut the same way.",
+        "fields": [
+            Field("beam", "Apply on", "role", section="Apply on"),
+            Field("side", "Seen from side", "side", "ref", section="Apply on"),
+            Field("length", "Length", "expression", section="Size", unit="mm"),
+            Field("depth", "Depth at the near side", "expression", section="Size", unit="mm"),
+            Field("depth_far", "Depth at the far side", "expression", section="Size", unit="mm"),
+            Field("holes", "Holes", "choice", "0", section="More", options=(("0", "None"), ("1", "One"), ("2", "Two"))),
+            Field("hole", "Hole diameter", "expression", "16", section="More", unit="mm"),
+        ],
+    },
     "face_anchor": {
         "label": "Face anchor",
         "category": "fasteners",

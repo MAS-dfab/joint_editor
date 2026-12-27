@@ -143,7 +143,7 @@ const search = ref<HTMLInputElement | null>(null);
 const LEFT: Record<string, string[]> = {
   L: ["dovetail", "step_joint", "birdsmouth"],
   T: ["ridge_lap"],
-  X: ["slot", "tenon", "extend", "cut", "double_cut", "dovetail", "step_joint", "ridge_lap"],
+  X: ["slot", "tenon", "extend", "cut", "double_cut", "dovetail", "step_joint", "ridge_lap", "scarf"],
 };
 const left = computed(() => LEFT[state.value?.design.topology ?? ""] ?? []);
 

@@ -1200,6 +1200,18 @@ class _Generator:
             w.call("feature = ", "FrenchRidgeLap.from_beam_beam_and_plane", args, level)
             w(f"self._add_feature(self.{one}, feature)", level)
 
+    def write_scarf(self, values, fields, level):
+        self.imports.add("from compas_timber.fabrication import SimpleScarf")
+        w = self.write
+        beam = f"self.{values['beam']}"
+        w(f"end, _ = {beam}.endpoint_closest_to_point(self.location)", level)
+        args = [beam, "end", self.expression(fields["length"]), self.expression(fields["depth"]), self.expression(fields["depth_far"])]
+        if values.get("holes", "0") != "0":
+            args += [f"num_drill_hole={values['holes']}", f"drill_hole_diam={self.expression(fields['hole'])}"]
+        args.append(f"ref_side_index={self.index(values['beam'], values['side'])}")
+        w.call("feature = ", "SimpleScarf.from_beam_and_side", args, level)
+        w(f"self._add_feature({beam}, feature)", level)
+
     def write_cut(self, values, fields, level):
         self.imports.add("from compas_timber.fabrication import JackRafterCutProxy")
         beam = f"self.{values['beam']}"
