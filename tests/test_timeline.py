@@ -116,6 +116,22 @@ def test_a_template_reads_back_untouched_and_runs(template):
         assert all(step["status"] == "ok" for step in _statuses(design, fixture))
 
 
+def test_the_beams_of_a_rotational_lap_fill_each_other():
+    fixture = stock_fixtures("TOPO_X")[0].fixture
+    main, cross = _Scene(_design("rotational_lap"), fixture).preview.beams
+    # what Anja's XRotationalLapJoint leaves of the same beams, with its floor at the same height
+    assert main.geometry.volume == pytest.approx(6884823, abs=20)
+    assert cross.geometry.volume == pytest.approx(7083171, abs=20)
+
+
+def test_a_rotational_lap_says_what_it_needs():
+    design = _design("rotational_lap")
+    slanted = next(one.fixture for one in stock_fixtures("TOPO_X") if one.name == "60°")
+    assert any("cross at 90°" in text for text in _Scene(design, slanted).preview.errors.values())
+    next(one for one in design["parameters"] if one["name"] == "floor_depth")["expression"] = "110"
+    assert any("no room to turn" in text for text in _Scene(design, stock_fixtures("TOPO_X")[0].fixture).preview.errors.values())
+
+
 @pytest.mark.parametrize("angle", [30, 45, 60])
 def test_the_beams_of_a_multi_step_lap_fill_each_other(angle):
     x, y = 300 * math.cos(math.radians(angle)), 300 * math.sin(math.radians(angle))
@@ -477,6 +493,8 @@ class _Viewport:
 
     def forget_beams(self):
         pass
+
+    expect_other_beams = forget_beams
 
     def show(self, **_):
         pass

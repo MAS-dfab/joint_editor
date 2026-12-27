@@ -72,7 +72,7 @@ class Field(NamedTuple):
     - ``place``: a plane or a point,
     - ``direction``: an axis (as below), or the moved plane's own normal,
     - ``axis``: a beam's axis, a world axis, or a side's or plane's normal,
-    - ``corners``: three, ``(x, y), (x, y), (x, y)``, each number an expression; or empty,
+    - ``corners``: points, ``(x, y), (x, y), (x, y)``, `count` of them, each number an expression; or empty,
     - ``expression``, ``bool``, ``choice`` (one of `options`).
     """
 
@@ -84,6 +84,7 @@ class Field(NamedTuple):
     unit: str = ""
     help: str = ""
     options: tuple = ()
+    count: int = 3
 
 
 #: The types of field that name geometry
@@ -490,6 +491,14 @@ STEP_KINDS = {
             Field("width", "Width", "expression", section="Size", unit="mm", help="Across the beam"),
             Field("depth", "Depth", "expression", section="Size", unit="mm"),
             Field("corners", "Corners", "expression", "6", section="Size", help="3 or more; many make it round"),
+            Field(
+                "swept",
+                "Swept line",
+                "corners",
+                "",
+                section="More",
+                help="Another outline: a line turned about a point until it is out of the beam. (x, y) of its two ends, then of the point. x goes along this beam from the crossing, to the right as you look along the other beam; y goes up out of the side where the other beam comes in. Only for beams at 90°, into the front or back side.",
+            ),
             Field("turn", "Turned", "expression", "0", section="More", unit="°"),
             Field("along", "Move along the beam", "expression", "0", section="More", unit="mm"),
             Field("across", "Move across the beam", "expression", "0", section="More", unit="mm"),
@@ -505,6 +514,15 @@ STEP_KINDS = {
             Field("length", "Length", "expression", section="Size", unit="mm", help="Along the beam"),
             Field("depth", "Depth in the middle", "expression", section="Size", unit="mm"),
             Field("depth_ends", "Depth at its ends", "expression", "0", section="Size", unit="mm"),
+            Field(
+                "swept",
+                "Swept point",
+                "corners",
+                "",
+                section="More",
+                count=2,
+                help="Another surface: the arc of a point turned about another one until it is out of the other beam. (x, y) of the point, then of the one it turns about. x goes along the other beam from the crossing, to the right as you look along this one; y goes up out of its side where this beam comes in. Only for beams at 90°.",
+            ),
             Field("twist", "Twist", "expression", "0", section="More", unit="mm", help="How much deeper one edge of the beam is than the other in the middle"),
             Field("along", "Move along the beam", "expression", "0", section="More", unit="mm"),
         ],

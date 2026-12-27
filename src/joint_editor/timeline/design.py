@@ -497,7 +497,7 @@ def _check_step(step, roles, result, taken):
         elif type_ == "corners":
             if str(value or "").strip():
                 try:
-                    expressions[key] = Expression(value, roles, names, corners=True)
+                    expressions[key] = Expression(value, roles, names, corners=field.count)
                 except ExpressionError as error:
                     raise ExpressionError(f"{label}: {_unusable(error, result)}") from None
         elif type_ == "choice" and value not in dict(field.options):

@@ -167,6 +167,33 @@ def multi_step_lap():
     return design
 
 
+def rotational_lap():
+    """Anja's lap (compas_timber's XRotationalLapJoint) with straight walls: main_beam turns into cross_beam about a line beside
+    it, under a hook that then holds it down. What main_beam's bottom edge passes through is cut from cross_beam; main_beam
+    keeps only what fits in there."""
+    design = _design("RotationalLapJoint", "main_beam turns into cross_beam and is held there by a hook. After Anja's rotational lap.", "X")
+    _parameter(design, "rotation_radius", "main_beam.side_width", "From the middle of main_beam to the line it turns about")
+    _parameter(design, "floor_angle", "15", "How much the floor slopes, away from that line", "angle").update(min="0", max="30")
+    _parameter(design, "floor_depth", "(main_beam.side_depth + cross_beam.side_depth) / 4", "How deep the floor lies in the middle")
+    for name, expression, description in (
+        ("half", "main_beam.side_width / 2", "Half of main_beam"),
+        ("rise", "tan(floor_angle)", "How much the floor rises per mm"),
+        ("near_y", "half * rise - floor_depth", "The floor's end under the hook"),
+        ("far_p", "(rotation_radius + floor_depth * rise) / (1 + rise ** 2)", "For the floor's other end"),
+        ("far_q", "(rotation_radius ** 2 + floor_depth ** 2 - (rotation_radius + half) ** 2) / (1 + rise ** 2)", "For the floor's other end"),
+        ("far_x", "far_p - sqrt(max(0, far_p ** 2 - far_q))", "The floor's other end: from there it swings up to main_beam's top edge"),
+        ("far_y", "far_x * rise - floor_depth", "The floor's other end, how deep"),
+    ):
+        _parameter(design, name, expression, description, "number")["exposed"] = False
+    far, near, centre = "(far_x, far_y)", "(half, near_y)", "(rotation_radius, 0)"
+    _step(design, "contour", "Way in", beam="cross_beam", side="front", depth="cross_beam.side_width", swept=f"{far}, {near}, {centre}")
+    depth = "(main_beam.side_depth + cross_beam.side_depth) / 2 - floor_depth"
+    _step(design, "room", "Floor", beam="main_beam", other="cross_beam", side="ref", depth=depth, slope="-floor_angle")
+    _step(design, "surface", "Hook wall", beam="main_beam", side="opp", swept=f"{near}, {centre}")
+    _step(design, "surface", "Outer wall", beam="main_beam", side="ref", swept=f"{far}, {centre}")
+    return design
+
+
 #: key -> (label, what it is, the function making its design)
 TEMPLATES = {
     "blank": ("Empty T joint", "Two beams in T, no steps", default_design),
@@ -177,6 +204,7 @@ TEMPLATES = {
     "l_butt": ("L butt", "Two ends meet: one butts, one runs through", l_butt),
     "l_miter": ("L miter", "Two ends meet, both cut on the halfway plane", l_miter),
     "multi_step_lap": ("Multi-step lap", "Two beams cross at a slant, lapped with walls in steps", multi_step_lap),
+    "rotational_lap": ("Rotational lap", "main_beam turns into cross_beam, under a hook that holds it (Anja's)", rotational_lap),
     "x_half_lap": ("X half lap", "Two beams cross, each lapped half deep", x_half_lap),
 }
 

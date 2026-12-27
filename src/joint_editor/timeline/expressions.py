@@ -94,7 +94,7 @@ class Expression:
         If it is empty, not an expression, or uses something unknown.
     """
 
-    def __init__(self, text, roles, parameters, corners=False):
+    def __init__(self, text, roles, parameters, corners=0):
         self.text = str(text).strip()
         if not self.text:
             raise ExpressionError("Empty: type a number or an expression")
@@ -109,8 +109,8 @@ class Expression:
         if corners:
             body = self._tree.body
             pairs = body.elts if isinstance(body, ast.Tuple) else []
-            if len(pairs) != 3 or not all(isinstance(pair, ast.Tuple) and len(pair.elts) == 2 for pair in pairs):
-                raise ExpressionError("Three corners, each two numbers: (0, 0), (50, 0), (50, 30)")
+            if len(pairs) != corners or not all(isinstance(pair, ast.Tuple) and len(pair.elts) == 2 for pair in pairs):
+                raise ExpressionError(f"{'Three' if corners == 3 else 'Two'} points, each two numbers: {', '.join(('(0, 0)', '(50, 0)', '(50, 30)')[:corners])}")
         self._check(self._tree, list(roles), set(parameters))
 
     def _check(self, tree, roles, parameters):
