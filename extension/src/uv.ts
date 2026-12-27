@@ -74,9 +74,11 @@ function findBinary(directory: string): string | undefined {
 
 function extract(archive: string, into: string): Promise<void> {
   // `tar` reads both: the .tar.gz everywhere it ships, and the .zip on
-  // Windows, whose tar.exe is bsdtar.
+  // Windows, whose tar.exe is bsdtar. Windows' own by its path: with Git's
+  // tools on PATH, `tar` is GNU's, which reads no .zip and takes `C:` for a host.
+  const tar = process.platform === "win32" ? path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe") : "tar";
   return new Promise((resolve, reject) => {
-    cp.execFile("tar", ["-xf", archive, "-C", into], (error, _stdout, stderr) => {
+    cp.execFile(tar, ["-xf", archive, "-C", into], (error, _stdout, stderr) => {
       if (error) {
         reject(new Error(`could not unpack ${path.basename(archive)}: ${stderr.trim() || error.message}`));
       } else {

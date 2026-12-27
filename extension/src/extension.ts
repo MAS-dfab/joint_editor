@@ -230,13 +230,14 @@ function showOrigin(origin: CompasTimberOrigin | undefined, customPython: string
 }
 
 /** Runs the Joint Module in the active editor; or, with the viewport or a settings file in front, the one it shows. */
-function rerunActive(): void {
+function rerunActive(): boolean {
   const active = vscode.window.activeTextEditor?.document;
   const shown = lastRunUri && vscode.workspace.textDocuments.find((doc) => doc.uri.toString() === lastRunUri?.toString());
   const document = active && jointModules.known(active) ? active : shown;
   if (document) {
     scheduleModuleRun(document);
   }
+  return document !== undefined;
 }
 
 /** Once: what went wrong building the Managed Environment, and a way to try again. */
@@ -245,6 +246,7 @@ async function reportManagedFailure(error: Error, askedFor = false): Promise<voi
     return;
   }
   managedFailureShown = true;
+  log.error(`could not set up the managed environment: ${error.message}`);
   const picked = await vscode.window.showErrorMessage(
     `Joint Editor could not set up its Python environment: ${error.message}`,
     "Retry",
@@ -256,8 +258,8 @@ async function reportManagedFailure(error: Error, askedFor = false): Promise<voi
     // A Run retries the build only if a Joint Module is open, which a command does not need.
     if (askedFor) {
       await installEnvironment();
-    } else {
-      rerunActive();
+    } else if (!rerunActive()) {
+      await vscode.commands.executeCommand("jointEditor.open"); // no joint was open yet: this is what was asked for
     }
   } else if (picked === "Show Log") {
     log.show();
@@ -1090,6 +1092,9 @@ export function activate(context: vscode.ExtensionContext): void {
         viewportOpened = true;
         viewer.open();
       } else {
+        // Asked for again after a failed setup: try again, rather than do nothing.
+        managedFailureShown = false;
+        managed.forgetFailure();
         await joints.resume();
       }
     }),
