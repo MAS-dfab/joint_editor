@@ -173,10 +173,13 @@ const note = computed(() => {
 });
 
 /** Kinds that can be drawn by points instead: the field with the points, and those that do nothing then. */
-const DRAWN: Record<string, { by: string; unused: string[] }> = {
-  room: { by: "corners", unused: ["play", "inclination", "slope", "lean", "turned", "along", "across"] },
-  contour: { by: "swept", unused: ["length", "width", "corners", "turn", "along", "across"] },
-  surface: { by: "swept", unused: ["length", "depth", "depth_ends", "twist", "along"] },
+const DRAWN: Record<string, { by: string; unused: string[] }[]> = {
+  room: [
+    { by: "corners", unused: ["floor", "play", "inclination", "slope", "lean", "turned", "along", "across"] },
+    { by: "floor", unused: ["corners", "depth", "play", "inclination", "slope", "lean", "turned", "along", "across"] },
+  ],
+  contour: [{ by: "swept", unused: ["length", "width", "corners", "turn", "along", "across"] }],
+  surface: [{ by: "swept", unused: ["length", "depth", "depth_ends", "twist", "along"] }],
 };
 
 /** The fields, by section, in their order. A plane made from another plane can't be tilted (no axis). */
@@ -188,8 +191,8 @@ const sections = computed(() => {
   if (state.value?.design.roles.length === 2) {
     fields = fields.filter((field) => field.key !== "other"); // there is only one other beam
   }
-  const drawn = DRAWN[step.value?.kind ?? ""];
-  if (drawn && step.value?.fields[drawn.by]) {
+  const drawn = DRAWN[step.value?.kind ?? ""]?.find(({ by }) => step.value?.fields[by]);
+  if (drawn) {
     fields = fields.filter((field) => !drawn.unused.includes(field.key));
   }
   if (kind.value?.parts.length) {

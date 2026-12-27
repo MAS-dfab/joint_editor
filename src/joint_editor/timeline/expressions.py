@@ -109,7 +109,7 @@ class Expression:
         if corners:
             body = self._tree.body
             pairs = body.elts if isinstance(body, ast.Tuple) else []
-            if len(pairs) != corners or not all(isinstance(pair, ast.Tuple) and len(pair.elts) == 2 for pair in pairs):
+            if len(pairs) != corners or not all(isinstance(pair, ast.Tuple) and len(pair.elts) in (2, 4) for pair in pairs):
                 raise ExpressionError(f"{'Three' if corners == 3 else 'Two'} points, each two numbers: {', '.join(('(0, 0)', '(50, 0)', '(50, 30)')[:corners])}")
         self._check(self._tree, list(roles), set(parameters))
 

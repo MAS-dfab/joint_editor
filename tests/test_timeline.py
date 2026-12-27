@@ -8,9 +8,11 @@ import json
 import math
 import time
 
+import numpy as np
 import pytest
 from compas.geometry import Line
 from compas.geometry import Point
+from compas.geometry import Rotation
 from compas_brep import Brep
 
 from joint_editor import fixture_file
@@ -28,6 +30,8 @@ from joint_editor.stock import stock_fixtures
 from joint_editor.timeline.codegen import ORIGIN
 from joint_editor.timeline.codegen import generate
 from joint_editor.timeline.design import new_step
+from joint_editor.timeline.design import normalized
+from joint_editor.timeline.display import mesh_of
 from joint_editor.timeline.edits import EditError
 from joint_editor.timeline.session import TimelineSession
 from joint_editor.timeline.source import FORMER_ORIGIN
@@ -124,10 +128,81 @@ def test_the_beams_of_a_rotational_lap_fill_each_other():
     assert cross.geometry.volume == pytest.approx(7083171, abs=20)
 
 
+def _crossing(angle):
+    """Two beams in one plane that cross at `angle`, of the same size."""
+    x, y = 500 * math.cos(math.radians(angle)), 500 * math.sin(math.radians(angle))
+    lines = Line(Point(-x, -y, 0), Point(x, y, 0)), Line(Point(-500, 0, 0), Point(503, 0, 0))
+    return Fixture(beams=[BeamSpec(line, 60, 120) for line in lines])
+
+
+def _inside(beam, points):
+    """Which of the points lie in the beam: a ray from there leaves its surface an odd number of times.
+
+    Overlaps of shapes with curved faces are not reliable enough to tell a touch from a clash.
+    """
+    mesh = mesh_of(beam.geometry)
+    faces = np.array([[mesh.vertex_coordinates(vertex) for vertex in mesh.face_vertices(face)] for face in mesh.faces()])
+    ray = np.array([0.3713, 0.2917, 0.8814])
+    first, second = faces[:, 1] - faces[:, 0], faces[:, 2] - faces[:, 0]
+    normal = np.cross(ray, second)
+    size = (first * normal).sum(1)
+    hit = abs(size) > 1e-12
+    corner, first, second, normal, size = faces[hit, 0], first[hit], second[hit], normal[hit], size[hit]
+    away = points[:, None] - corner[None]
+    u = (away * normal).sum(2) / size
+    turned = np.cross(away, first)
+    v = (turned @ ray) / size
+    ahead = (turned * second).sum(2) / size > 0
+    return ((u >= 0) & (v >= 0) & (u + v <= 1) & ahead).sum(1) % 2 == 1
+
+
+@pytest.mark.parametrize("angle", [45, 60, 120, 135])
+def test_a_rotational_lap_at_a_slant_closes_and_turns_out(angle):
+    preview = _Scene(_design("rotational_lap"), _crossing(angle)).preview
+    main, cross = preview.beams
+
+    lost = sum(beam.blank.volume - beam.geometry.volume for beam in (main, cross))
+    assert lost == pytest.approx(60 * 60 * 120 / math.sin(math.radians(angle)), rel=0.005)
+
+    joint = preview.joint
+    section, across, _ = joint._lap_section(main, cross, joint.cross_beam_ref_side_index)
+    axis = np.array(list(section.point + section.xaxis * joint.rotation_radius))
+    width = 60 / math.sin(math.radians(angle))
+    spread = np.random.default_rng(1).uniform([-width, -30, -120], [width, 30, 0], (4000, 3))
+    points = np.array(list(section.point)) + spread @ np.array([list(section.xaxis), list(across), list(section.yaxis)])
+    points = points[_inside(cross, points)]
+
+    def clash(turn):
+        """How many points of cross_beam are in main_beam once that is turned."""
+        turned = np.array(Rotation.from_axis_and_angle(list(across), turn))[:3, :3]
+        return _inside(main, axis + (points - axis) @ turned).sum()
+
+    # one way it comes out without touching, the other way it runs into the wood
+    assert len(points) > 1000
+    assert max(clash(turn) for turn in (0, 0.05, 0.2, 0.5)) <= 3
+    assert clash(-0.2) > 50
+
+
+@pytest.mark.parametrize("angle", [60, 90, 120, 150])
+def test_beams_in_one_plane_are_lapped_from_opposite_sides(angle):
+    design = _design("x_half_lap")
+    main, cross = _Scene(design, _crossing(angle)).preview.beams
+    crossing = 60 * 60 * 120 / math.sin(math.radians(angle))
+    assert sum(beam.blank.volume - beam.geometry.volume for beam in (main, cross)) == pytest.approx(crossing, rel=0.001)
+    overlap = Brep.from_boolean_intersection(main.geometry, cross.geometry)
+    assert sum(abs(part.volume) for part in overlap) < 10
+
+
+def test_an_older_file_keeps_its_sides_and_its_code():
+    older = {key: value for key, value in _design("x_half_lap").items() if key != "face_to_face"}
+    assert "facing" not in generate(normalized(older)).source
+    assert "facing" in generate(_design("x_half_lap")).source
+
+
 def test_a_rotational_lap_says_what_it_needs():
     design = _design("rotational_lap")
-    slanted = next(one.fixture for one in stock_fixtures("TOPO_X") if one.name == "60°")
-    assert any("cross at 90°" in text for text in _Scene(design, slanted).preview.errors.values())
+    sloped = next(one.fixture for one in stock_fixtures("TOPO_X") if one.name == "Sloped 15°")
+    assert any("lie flat" in text for text in _Scene(design, sloped).preview.errors.values())
     next(one for one in design["parameters"] if one["name"] == "floor_depth")["expression"] = "110"
     assert any("no room to turn" in text for text in _Scene(design, stock_fixtures("TOPO_X")[0].fixture).preview.errors.values())
 

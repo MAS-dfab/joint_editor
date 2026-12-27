@@ -439,7 +439,13 @@ class _Generator:
             other = beam["faces"]
             w("@property", 1)
             w(f"def {role}_ref_side_index(self):", 1)
-            if topology == "X":
+            if topology == "X" and self.design.get("face_to_face") and role == self.roles[0]:
+                # Beams in one plane face each other with two sides equally: this makes sure they aren't both on top.
+                self.imports.add("from compas_timber.connections.utilities import beam_ref_side_incidence_with_vector")
+                w(f'"""The side of {role} that faces {other}: the one opposite {other}\'s."""', 2)
+                w(f"facing = self.{other}.ref_sides[self.{other}_ref_side_index].normal", 2)
+                w(f"incidence = beam_ref_side_incidence_with_vector(self.{role}, facing * -1, ignore_ends=True)", 2)
+            elif topology == "X":
                 self.imports.add("from compas_timber.connections.utilities import beam_ref_side_incidence_cross")
                 w(f'"""The side of {role} that faces {other}."""', 2)
                 w(f"incidence = beam_ref_side_incidence_cross(self.{role}, self.{other}, ignore_ends=True)", 2)
@@ -898,10 +904,16 @@ class _Generator:
             self.imports.add("from compas.geometry import Plane")
             self.write_text(SWEEPING)
             if "outline" in self.sweeps:
-                self.imports.add("from compas.geometry import Line")
+                for name in ("Line", "Polyline", "Transformation"):
+                    self.imports.add(f"from compas.geometry import {name}")
                 self.imports.add("from compas_brep import NurbsCurve")
-                self.write_text(SWEPT_OUTLINE)
+                self.imports.add("from compas_timber.fabrication import DualContour")
+                self.write_text(SWEPT_CONTOUR)
+            if "floor" in self.sweeps:
+                self.imports.add("from compas_timber.geometry import polyhedron_from_box_planes")
+                self.write_text(SWEPT_FLOOR)
             if "wall" in self.sweeps:
+                self.imports.add("from compas.geometry import Point")
                 self.imports.add("from compas_brep import NurbsSurface")
                 self.write_text(SWEPT_WALL)
         if self.draws_on_crossing:
@@ -1261,10 +1273,8 @@ class _Generator:
         self.sweeps.add("outline")
         beam, index = f"self.{values['beam']}", self.index(values["beam"], values["side"])
         other = next(role for role in self.roles if role != values["beam"])
-        args = [f"self.{other}", beam, self.index(values["beam"], "ref"), index, *fields["swept"].each(self.index)]
-        self.write.call("outline = ", "self._swept_outline", args, level)
-        args = ["outline", beam, f"depth={self.expression(fields['depth'])}", "interior=True", f"ref_side_index={index}"]
-        self.write.call("feature = ", "FreeContour.from_nurbs_curves_and_element", args, level)
+        args = [f"self.{other}", beam, self.index(values["beam"], "ref"), index, self.expression(fields["depth"]), *fields["swept"].each(self.index)]
+        self.write.call("feature = ", "self._swept_contour", args, level)
         self.write(f"self._add_feature({beam}, feature)", level)
 
     def write_swept_surface(self, values, fields, level):
@@ -1357,6 +1367,10 @@ class _Generator:
                 self.imports.add("import math")
             args = [f"{beam}.ref_sides[{side}]", self.expression(fields["depth"]), *corners]
             self.write.call("volume = ", "self._box_on_crossing", args, level)
+        elif fields.get("floor") is not None:
+            self.sweeps.add("floor")
+            args = [beam, f"self.{values['other']}", self.index(values["other"], "ref"), side, *fields["floor"].each(self.index)]
+            self.write.call("volume = ", "self._down_to_floor", args, level)
         else:
             self.makes_room = True
             args = [f"self.{values['other']}", beam, side, f"depth={self.expression(fields['depth'])}"]
@@ -1365,7 +1379,11 @@ class _Generator:
                 if code != "0":
                     args.append(f"{key}={code}")
             self.write.call("volume = ", "self._room_for", args, level)
-        args = ["volume", beam, f"allow_undercut={bool(values.get('undercut'))}", f"ref_side_index={side}"]
+        undercut = bool(values.get("undercut"))
+        if fields.get("corners") is None and fields.get("floor") is not None:
+            self.write("# its walls go straight up from the face; compas_timber measures them from the sloping floor and would lean them", level)
+            undercut = True
+        args = ["volume", beam, f"allow_undercut={undercut}", f"ref_side_index={side}"]
         if fields.get("corners") is not None:
             self.imports.add("from compas_timber.fabrication import MachiningLimits")
             self.write("# all four walls count, also where a corner lies outside the beam", level)
@@ -1421,15 +1439,24 @@ ON_CROSSING = '''
 #: What a joint with something swept about an axis gets as methods. After Anja's rotational lap (XRotationalLapJoint).
 SWEEPING = '''
     def _lap_section(self, turning, holding, side):
-        """The section square to `turning`, where it crosses `holding`.
+        """The section where `turning` crosses `holding`, square to the sides of `holding`, and how far `turning` moves in it.
 
         x goes along `holding`, to the right as one looks along `turning`; y goes up out of the face `side` of `holding`.
+        How far: along x, for each mm across `holding`. It is 0 where the beams cross at 90 degrees.
         """
         up, along = holding.ref_sides[side].normal, turning.centerline.direction.unitized()
-        if abs(along.dot(holding.centerline.direction)) > 0.001 or abs(along.dot(up)) > 0.001:
-            raise ValueError("This one turns about a line along one of the beams, so they have to cross at 90°. Try it on beams at 90°")
+        if abs(along.dot(up)) > 0.001:
+            raise ValueError("main_beam turns flat into cross_beam, so it can't slope up or down across it. Try it on beams that lie flat: 90°, 60° or 45°")
         middle = Plane.from_frame(holding.ref_sides[side]).closest_point(self.location)
-        return Frame(middle, along.cross(up), up)
+        across = holding.centerline.direction.cross(up).unitized()
+        across = across if across.dot(along) > 0 else across * -1
+        section = Frame(middle, across.cross(up), up)
+        return section, across, along.dot(section.xaxis) / along.dot(across)
+
+    def _swept_point(self, point, moved):
+        """Where a point ``(x, y)`` of the middle is after `turning` moved by `moved`. It moves along, or as its other two numbers say."""
+        x, y, along, up = (*point, 1, 0)[:4]
+        return x + along * moved, y + up * moved
 
     def _turn_up(self, point, centre, height):
         """How far (radians) `point` turns about `centre` until it is at `height`."""
@@ -1438,54 +1465,104 @@ SWEEPING = '''
         turn = math.asin(max(-1, min(1, (height - centre[1]) / radius))) - math.asin(y / radius)
         return turn if x > 0 else -turn
 
+    def _turned_about(self, section, point, centre, turn, reach=1):
+        """`point` turned about `centre`, and `reach` times as far from it."""
+        x, y = point[0] - centre[0], point[1] - centre[1]
+        across = centre[0] + reach * (x * math.cos(turn) - y * math.sin(turn))
+        up = centre[1] + reach * (x * math.sin(turn) + y * math.cos(turn))
+        return section.point + section.xaxis * across + section.yaxis * up
+
     def _arc(self, section, point, centre, turn):
         """The control points and weights of the arc of `point`, turned about `centre`."""
-        x, y = point[0] - centre[0], point[1] - centre[1]
         weight = math.cos(turn / 2)
-        points = []
-        for angle, reach in ((0, 1), (turn / 2, 1 / weight), (turn, 1)):
-            across = centre[0] + reach * (x * math.cos(angle) - y * math.sin(angle))
-            up = centre[1] + reach * (x * math.sin(angle) + y * math.cos(angle))
-            points.append(section.point + section.xaxis * across + section.yaxis * up)
-        return points, [1.0, weight, 1.0]
+        steps = ((0, 1), (turn / 2, 1 / weight), (turn, 1))
+        return [self._turned_about(section, point, centre, *step) for step in steps], [1.0, weight, 1.0]
 '''
 
-SWEPT_OUTLINE = '''
-    def _swept_outline(self, turning, holding, side, milled_from, far, near, centre):
-        """What the line from `far` to `near` passes through, turned about `centre` until it is out of `holding`."""
-        section = self._lap_section(turning, holding, side)
+SWEPT_CONTOUR = '''
+    def _swept_contour(self, turning, holding, side, milled_from, depth, far, near, centre):
+        """Takes out of `holding` what the line from `far` to `near` passes through, turned about `centre` until it is outside."""
+        section, across, moves = self._lap_section(turning, holding, side)
         face = holding.ref_sides[milled_from]
-        if abs(face.normal.dot(section.normal)) < 0.999:
+        if abs(face.normal.dot(across)) < 0.999:
             raise ValueError("A swept outline goes into the front or the back side: choose one of them")
-        # both ends beside the centre, `far` the further one
-        if not 0 < (near[0] - centre[0]) / (far[0] - centre[0] or 1) < 1:
-            raise ValueError("There is no room to turn it out like this. Make it less deep, or move the point it turns about further away")
-        section.point = Plane.from_frame(face).closest_point(section.point)
-        turn = max(self._turn_up(far, centre, 5), self._turn_up(near, centre, 5), key=abs)  # until 5 mm above the side
-        near_arc, weights = self._arc(section, near, centre, turn)
-        far_arc, far_weights = self._arc(section, far, centre, turn)
-        knots = [0.0, 1.0], [3, 3], 2
-        return [
-            Line(far_arc[0], near_arc[0]),
-            NurbsCurve.from_parameters(near_arc, weights, *knots),
-            Line(near_arc[2], far_arc[2]),
-            NurbsCurve.from_parameters(far_arc[::-1], far_weights, *knots),
-        ]
+        start = across.dot(face.point - section.point)
+        ends = []  # where it is on the side it is milled from, and `depth` behind it
+        for distance in (start, start - math.copysign(depth, start)):
+            line = [self._swept_point(point, distance * moves) for point in (far, near)]
+            # both ends beside the centre and under the side, `far` the further one
+            if not 0 < (line[1][0] - centre[0]) / (line[0][0] - centre[0] or 1) < 1 or max(line[0][1], line[1][1]) >= 0:
+                raise ValueError("There is no room to turn it out like this. Make it less deep, or move the point it turns about further away")
+            ends.append((Frame(section.point + across * distance, section.xaxis, section.yaxis), *line))
+        # until 5 mm above the side, at both ends
+        turn = max((self._turn_up(point, centre, 5) for _, *line in ends for point in line), key=abs)
+        if abs(moves) < 0.001:  # the same all the way: exact arcs
+            here, far, near = ends[0]
+            near_arc, weights = self._arc(here, near, centre, turn)
+            far_arc, _ = self._arc(here, far, centre, turn)
+            knots = [0.0, 1.0], [3, 3], 2
+            curves = [
+                Line(far_arc[0], near_arc[0]),
+                NurbsCurve.from_parameters(near_arc, weights, *knots),
+                Line(near_arc[2], far_arc[2]),
+                NurbsCurve.from_parameters(far_arc[::-1], weights, *knots),
+            ]
+            return FreeContour.from_nurbs_curves_and_element(curves, holding, depth=depth, interior=True, ref_side_index=milled_from)
+        steps = max(2, math.ceil(abs(math.degrees(turn)) / 5))
+        step, outside = turn / steps, 1 / math.cos(turn / steps / 2)
+        outlines = []
+        for here, far, near in ends:
+            points = [self._turned_about(here, near, centre, step * number) for number in range(steps + 1)]
+            points.append(self._turned_about(here, far, centre, turn))
+            # around the outer arc, not inside it: the other beam has to pass
+            points += [self._turned_about(here, far, centre, step * (number + 0.5), outside) for number in reversed(range(steps))]
+            points.append(self._turned_about(here, far, centre, 0))
+            outlines.append(Polyline([*points, points[0]]))
+        tool_position = FreeContour.parse_tool_position(outlines[0], face, True)
+        to_face = Transformation.from_frame(face).inverse()
+        contour = DualContour(*(outline.transformed(to_face) for outline in outlines), rounded=True)
+        return FreeContour(contour, counter_sink=True, tool_position=tool_position, ref_side_index=milled_from)
 '''
 
 SWEPT_WALL = '''
     def _swept_wall(self, turning, holding, side, point, centre):
         """The surface `point` makes, turned about `centre` until it is out of `holding`, as wide as `holding`."""
-        section = self._lap_section(turning, holding, side)
-        x, y = point[0] - centre[0], point[1] - centre[1]
-        # it starts 5 mm further back, to cross the floor instead of only touching it, but not past the lowest point
-        back = min(5 / math.hypot(x, y), 0.5 * math.atan2(abs(x), abs(y)))
-        back = back if x < 0 else -back
-        start = (centre[0] + x * math.cos(back) - y * math.sin(back), centre[1] + x * math.sin(back) + y * math.cos(back))
-        arc, weights = self._arc(section, start, centre, self._turn_up(start, centre, 0))
-        half = turning.centerline.direction.unitized() * (holding.get_dimensions_relative_to_side(side)[0] / 2 + 0.001)
-        rows = [[one - half, one + half] for one in arc]
-        return NurbsSurface.from_parameters(rows, [[one, one] for one in weights], [0.0, 1.0], [0.0, 1.0], [3, 3], [2, 2], 2, 1)
+        section, across, moves = self._lap_section(turning, holding, side)
+        half = holding.get_dimensions_relative_to_side(side)[0] / 2 + 0.001
+        rows = []
+        for distance in (-half, 0, half):
+            x, y = self._swept_point(point, distance * moves)
+            dx, dy = x - centre[0], y - centre[1]
+            # it starts 5 mm further back, to cross the floor instead of only touching it, but not past the lowest point
+            back = min(5 / math.hypot(dx, dy), 0.5 * math.atan2(abs(dx), abs(dy)))
+            back = back if dx < 0 else -back
+            here = Frame(section.point + across * distance, section.xaxis, section.yaxis)
+            start = (centre[0] + dx * math.cos(back) - dy * math.sin(back), centre[1] + dx * math.sin(back) + dy * math.cos(back))
+            points, weights = self._arc(here, start, centre, self._turn_up(start, centre, 0))
+            rows.append([(*(Point(*one) * weight), weight) for one, weight in zip(points, weights)])
+        first, middle, last = rows
+        # through the arc in the middle as well
+        middle = [[2 * m - (a + b) / 2 for a, m, b in zip(*three)] for three in zip(first, middle, last)]
+        rows = list(zip(first, middle, last))
+        points = [[Point(x / weight, y / weight, z / weight) for x, y, z, weight in row] for row in rows]
+        weights = [[one[3] for one in row] for row in rows]
+        return NurbsSurface.from_parameters(points, weights, [0.0, 1.0], [0.0, 1.0], [3, 3], [3, 3], 2, 2)
+'''
+
+SWEPT_FLOOR = '''
+    def _down_to_floor(self, turning, holding, side, start, far, near):
+        """What `turning` has over `holding`, from its face `start` down to the plane through `far` and `near`."""
+        section, across, moves = self._lap_section(turning, holding, side)
+        corners = []
+        for point, distance in ((far, 0), (near, 0), (near, 10)):
+            x, y = self._swept_point(point, distance * moves)
+            corners.append(section.point + across * distance + section.xaxis * x + section.yaxis * y)
+        face = turning.ref_sides[start]
+        floor = Plane.from_three_points(*corners)
+        floor = floor if floor.normal.dot(face.normal) < 0 else Plane(floor.point, floor.normal * -1)
+        walls = [Plane.from_frame(frame) for frame in holding.ref_sides[:4] if abs(frame.normal.dot(face.normal)) < 0.5]
+        ends = [Plane.from_frame(turning.ref_sides[(start + turn) % 4]) for turn in (1, 3)]
+        return polyhedron_from_box_planes(Plane.from_frame(face), floor, *walls, *ends)
 '''
 
 #: What a joint with a pocket that makes room for a beam gets as a method

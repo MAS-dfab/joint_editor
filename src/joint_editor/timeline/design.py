@@ -57,6 +57,7 @@ def default_design() -> dict:
     """A new design: a T joint between two beams, no parameters, no steps."""
     return {
         "version": VERSION,
+        "face_to_face": True,  # in X, the first beam's side is the one opposite the second's
         "name": "MyJoint",
         "description": "",
         "topology": "T",
@@ -266,6 +267,7 @@ def normalized(data: dict) -> dict:
     design = default_design()
     design.update(copy.deepcopy(data))
     design["version"] = VERSION
+    design["face_to_face"] = bool(data.get("face_to_face"))  # a file from before this keeps its sides, and its code
     for index, beam in enumerate(design["beams"]):
         if beam.get("faces") not in design["roles"] or beam.get("faces") == design["roles"][index]:
             beam["faces"] = default_faces(design["roles"], index)

@@ -172,23 +172,25 @@ def rotational_lap():
     it, under a hook that then holds it down. What main_beam's bottom edge passes through is cut from cross_beam; main_beam
     keeps only what fits in there."""
     design = _design("RotationalLapJoint", "main_beam turns into cross_beam and is held there by a hook. After Anja's rotational lap.", "X")
-    _parameter(design, "rotation_radius", "main_beam.side_width", "From the middle of main_beam to the line it turns about")
+    _parameter(design, "rotation_radius", "(main_beam.side_width + (main_beam.side_width + cross_beam.side_width * abs(cos(angle))) / sin(angle)) / 2", "From the middle of main_beam to the line it turns about")
     _parameter(design, "floor_angle", "15", "How much the floor slopes, away from that line", "angle").update(min="0", max="30")
     _parameter(design, "floor_depth", "(main_beam.side_depth + cross_beam.side_depth) / 4", "How deep the floor lies in the middle")
     for name, expression, description in (
-        ("half", "main_beam.side_width / 2", "Half of main_beam"),
+        ("half", "main_beam.side_width / 2 / sin(angle)", "Half of main_beam, along cross_beam"),
         ("rise", "tan(floor_angle)", "How much the floor rises per mm"),
         ("near_y", "half * rise - floor_depth", "The floor's end under the hook"),
         ("far_p", "(rotation_radius + floor_depth * rise) / (1 + rise ** 2)", "For the floor's other end"),
         ("far_q", "(rotation_radius ** 2 + floor_depth ** 2 - (rotation_radius + half) ** 2) / (1 + rise ** 2)", "For the floor's other end"),
         ("far_x", "far_p - sqrt(max(0, far_p ** 2 - far_q))", "The floor's other end: from there it swings up to main_beam's top edge"),
         ("far_y", "far_x * rise - floor_depth", "The floor's other end, how deep"),
+        ("reach", "rotation_radius + half", "From that line to main_beam's far edge"),
+        ("near_up", "rise + (floor_depth - rotation_radius * rise) / reach", "At a slant: how the floor's end under the hook rises"),
     ):
         _parameter(design, name, expression, description, "number")["exposed"] = False
-    far, near, centre = "(far_x, far_y)", "(half, near_y)", "(rotation_radius, 0)"
+    far = "(far_x, far_y, (rotation_radius - far_x) / reach, -far_y / reach)"
+    near, centre = "(half, near_y, 1, near_up)", "(rotation_radius, 0)"
     _step(design, "contour", "Way in", beam="cross_beam", side="front", depth="cross_beam.side_width", swept=f"{far}, {near}, {centre}")
-    depth = "(main_beam.side_depth + cross_beam.side_depth) / 2 - floor_depth"
-    _step(design, "room", "Floor", beam="main_beam", other="cross_beam", side="ref", depth=depth, slope="-floor_angle")
+    _step(design, "room", "Floor", beam="main_beam", other="cross_beam", side="ref", floor=f"{far}, {near}")
     _step(design, "surface", "Hook wall", beam="main_beam", side="opp", swept=f"{near}, {centre}")
     _step(design, "surface", "Outer wall", beam="main_beam", side="ref", swept=f"{far}, {centre}")
     return design
