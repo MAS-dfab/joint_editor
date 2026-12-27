@@ -6,7 +6,7 @@ readme = "CONTEXT.md"
 requires-python = ">=3.10"
 dependencies = [
     "compas>=2.15.1",
-    # Our own copy, from wheels/: the branch rotational-joints without its two joints (MAS.md there).
+    # Our own: the branch miniproject27 of the fork of MAS-dfab, at the commit in uv.lock (MAS.md).
     "compas_timber==3.0.2+mas1",
     "compas_brep[occ]>=0.4.2",
     # compas_pb is not imported here - it is the wire format between
@@ -45,7 +45,7 @@ members = ["packages/*"]
 
 [tool.uv.sources]
 joint-editor-debug = { workspace = true }
-compas-timber = { path = "wheels/compas_timber-3.0.2+mas1-py3-none-any.whl" }
+compas-timber = { git = "https://github.com/MAS-dfab/compas_timber.git", branch = "miniproject27" }
 
 [tool.ruff]
 line-length = 120

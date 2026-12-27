@@ -14,7 +14,7 @@
  * two wheels that come out are the two that ship.
  */
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -62,22 +62,30 @@ if (existsSync(uvGitignore)) {
 // Dev-only dependencies stay out: nothing in a Run needs pytest.
 const exported = spawnSync(
   "uv",
-  ["export", "--frozen", "--no-dev", "--no-emit-workspace", "--no-emit-package", "compas-timber", "--output-file", join(vendorDir, "requirements.txt")],
-  { cwd: repoRoot, stdio: ["ignore", "ignore", "inherit"] },
+  ["export", "--frozen", "--no-dev", "--no-emit-workspace"],
+  { cwd: repoRoot, stdio: ["ignore", "pipe", "inherit"], encoding: "utf8" },
 );
 if (exported.status !== 0) {
   console.error("\nexporting requirements from uv.lock failed.");
   process.exit(exported.status ?? 1);
 }
-writeFileSync(join(vendorDir, "environment.json"), JSON.stringify({ python }, null, 2) + "\n");
-
-// Our own compas_timber, on no index: it travels as a wheel like the two above (MAS.md).
-const own = readdirSync(join(repoRoot, "wheels")).filter((name) => /^compas_timber-.*\.whl$/.test(name));
-if (own.length !== 1) {
-  console.error(`\nexpected one compas_timber in wheels/, found ${own.length}`);
+// Our own compas_timber is a commit in git, not on an index (MAS.md). It is built here and travels as a
+// wheel like the two above, so that who installs the extension doesn't need git.
+const own = /^compas-timber @ git\+\S+@[0-9a-f]{40}$/m.exec(exported.stdout)?.[0];
+if (!own) {
+  console.error("\nuv.lock doesn't hold compas_timber at a commit in git.");
   process.exit(1);
 }
-copyFileSync(join(repoRoot, "wheels", own[0]), join(vendorDir, own[0]));
+writeFileSync(join(vendorDir, "requirements.txt"), exported.stdout.replace(own, ""));
+const built = spawnSync("uv", ["tool", "run", "pip", "wheel", "--no-deps", "--wheel-dir", vendorDir, own], {
+  cwd: repoRoot,
+  stdio: "inherit",
+});
+if (built.status !== 0) {
+  console.error(`\nbuilding ${own} failed.`);
+  process.exit(built.status ?? 1);
+}
+writeFileSync(join(vendorDir, "environment.json"), JSON.stringify({ python }, null, 2) + "\n");
 
 const wheels = readdirSync(vendorDir).filter((name) => name.endsWith(".whl"));
 if (wheels.length !== packages.length + 1) {
