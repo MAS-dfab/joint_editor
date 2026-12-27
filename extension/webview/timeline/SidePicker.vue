@@ -8,7 +8,7 @@
       role="radio"
       :aria-checked="key === modelValue"
       :class="{ 'jd-picked': key === modelValue }"
-      :title="`${label} of ${beam}`"
+      :title="`${label} of ${plain(beam)}`"
       @mouseenter="hover(`${beam}.${key}`)"
       @click="key !== modelValue && emit('pick', String(key))"
     >
@@ -21,13 +21,13 @@
       class="jd-icon-button jd-pick-button"
       :class="{ 'jd-picked': picking }"
       :aria-pressed="picking"
-      :title="picking ? 'Stop picking (Esc)' : `Pick a side of ${beam} in the view`"
+      :title="picking ? 'Stop picking (Esc)' : `Pick a side of ${plain(beam)} in the view`"
       @click="picking ? stopPicking() : startPicking({ stepId: stepId!, field: field!, type: 'side', beam })"
     >
       <Crosshair class="size-4" />
     </button>
   </div>
-  <small v-if="picking" class="jd-picking-hint">Click a side of {{ beam }} in the view{{ designer.picking?.label ? `: ${designer.picking.label}` : "" }} · Esc stops</small>
+  <small v-if="picking" class="jd-picking-hint">Click a side of {{ plain(beam) }} in the view{{ designer.picking?.label ? `: ${designer.picking.label}` : "" }} · Esc stops</small>
 </template>
 
 <script setup lang="ts">
@@ -36,7 +36,7 @@ import { Crosshair } from "lucide-vue-next";
 import { computed } from "vue";
 
 import { isPicking, startPicking, stopPicking } from "./picking";
-import { designer, hover } from "./state";
+import { designer, hover, plain } from "./state";
 
 const SHORT: Record<string, string> = { ref: "Ref", front: "Front", opp: "Opp", back: "Back" };
 

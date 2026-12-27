@@ -574,3 +574,27 @@ html .je-toolbar [aria-label="Reference sides"],
 html .je-toolbar .je-toggle:has([aria-label="Reference sides"]) {
   margin-left: 0;
 }
+
+/* A side is chosen in two clicks, both in sight: the beam, then its side. */
+.jd-picker-options {
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+
+.jd-picker-options button {
+  flex: 1 0 auto;
+}
+
+.jd-timeline-add .jd-add-button {
+  display: inline-block;
+  width: auto;
+}
+
+.jd-picker .jd-segments button {
+  text-transform: lowercase;
+}
+
+details.jd-section > summary {
+  width: fit-content;
+  margin-bottom: 6px;
+}

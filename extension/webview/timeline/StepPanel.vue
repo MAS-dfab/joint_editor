@@ -16,8 +16,9 @@
       <p v-if="error" class="jd-error" role="alert">{{ error }}</p>
       <p v-else-if="note" class="jd-note">{{ note }}</p>
 
-      <section v-for="section in sections" :key="section.name" class="jd-section">
-        <h4>{{ section.name }}</h4>
+      <component :is="section.name === 'More' ? 'details' : 'section'" v-for="section in sections" :key="`${step.id} ${section.name}`" class="jd-section" :open="section.name === 'More' ? changed(section.fields) : undefined">
+        <summary v-if="section.name === 'More'" class="jd-slash">more</summary>
+        <h4 v-else>{{ section.name }}</h4>
         <div class="jd-section-fields" :class="{ 'jd-box': section.name === 'Box' }">
           <template v-for="field in section.fields" :key="field.key">
             <!-- the beam it applies on -->
@@ -76,7 +77,7 @@
               {{ field.label }}
             </label>
 
-            <label v-else-if="field.type === 'expression'" class="jd-field">
+            <label v-else-if="field.type === 'expression'" class="jd-field" :title="field.help">
               <span>{{ field.label }}</span>
               <span class="jd-row">
                 <TextField
@@ -100,7 +101,7 @@
             </label>
           </template>
         </div>
-      </section>
+      </component>
 
       <section v-if="state.machining.length" class="jd-section">
         <h4>What is made</h4>
@@ -174,6 +175,9 @@ const sections = computed(() => {
   if (step.value?.kind === "plane" && String(step.value.fields.base ?? "").startsWith("@")) {
     fields = fields.filter((field) => field.key !== "tilt");
   }
+  if (state.value?.design.roles.length === 2) {
+    fields = fields.filter((field) => field.key !== "other"); // there is only one other beam
+  }
   const result: { name: string; fields: FieldSpec[] }[] = [];
   for (const field of fields) {
     const name = field.section || "Settings";
@@ -186,6 +190,11 @@ const sections = computed(() => {
 
 function value(field: FieldSpec) {
   return step.value?.fields[field.key] ?? "";
+}
+
+/** Whether any of these is no longer what it starts as (0, or not ticked): then they are shown. */
+function changed(fields: FieldSpec[]): boolean {
+  return fields.some((field) => !["0", "", "false"].includes(String(value(field))));
 }
 
 /** The beams a "roles" field names. */

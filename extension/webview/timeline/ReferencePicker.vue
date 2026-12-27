@@ -1,27 +1,18 @@
 <template>
   <div class="jd-picker">
     <div class="jd-picker-row">
-      <button
-        v-if="!picking"
-        ref="button"
-        type="button"
-        class="jd-picker-button"
-        :class="{ 'jd-invalid': !current }"
-        :title="help"
-        @click="toggle"
-        @mouseenter="hover(modelValue)"
-        @mouseleave="open || hover(null)"
-      >
-        <span class="jd-swatch" :style="{ background: current?.color ?? 'transparent', borderColor: current?.color ?? '#e34948' }" />
-        <span class="jd-picker-text">
-          <template v-if="current">
-            <small>{{ current.group }}</small>
-            {{ current.label }}
-          </template>
-          <template v-else>{{ modelValue || "Choose…" }} (not there)</template>
-        </span>
-        <ChevronDown class="size-4 jd-picker-chevron" />
-      </button>
+      <div v-if="!picking" class="jd-segments jd-grow" role="group" :title="help">
+        <button
+          v-for="group in groups"
+          :key="group.label"
+          type="button"
+          :aria-pressed="group === opened"
+          :class="{ 'jd-picked': group === opened }"
+          @click="chosen = group.label"
+        >
+          <span class="jd-swatch" :style="{ background: group.color }" />{{ plain(group.label) }}
+        </button>
+      </div>
       <div v-else class="jd-picker-button jd-picking" role="status">
         <span class="jd-picker-text">
           <small>Click in the view{{ shiftHint }} · Esc stops</small>
@@ -39,29 +30,22 @@
         <Crosshair class="size-4" />
       </button>
     </div>
-    <Teleport to="body">
-      <div v-if="open" class="jd-picker-backdrop" @click="close" />
-      <div v-if="open" class="jd-theme jd-picker-menu" :style="place" role="listbox" @mouseleave="hover(null)">
-        <template v-for="group in groups" :key="group.label">
-          <small class="jd-picker-group">
-            <span class="jd-swatch" :style="{ background: group.color }" />
-            {{ group.label }}
-          </small>
-          <button
-            v-for="option in group.options"
-            :key="option.value"
-            type="button"
-            role="option"
-            :aria-selected="option.value === modelValue"
-            :class="{ 'jd-picked': option.value === modelValue }"
-            @mouseenter="hover(option.value)"
-            @click="pick(option.value)"
-          >
-            {{ option.label }}
-          </button>
-        </template>
-      </div>
-    </Teleport>
+    <div v-if="!picking && opened" class="jd-segments jd-picker-options" role="radiogroup" @mouseleave="hover(null)">
+      <button
+        v-for="option in opened.options"
+        :key="option.value"
+        type="button"
+        role="radio"
+        :aria-checked="option.value === modelValue"
+        :class="{ 'jd-picked': option.value === modelValue }"
+        :title="option.label"
+        @mouseenter="hover(option.value)"
+        @click="pick(option.value)"
+      >
+        {{ SHORT[option.label] ?? option.label }}
+      </button>
+    </div>
+    <small v-if="!current" class="jd-error">{{ modelValue ? `${modelValue} is not there any more: choose another` : "Choose one" }}</small>
   </div>
 </template>
 
@@ -69,11 +53,11 @@
 /** Picks what a step's reference field names: a beam's side, axis or axis end, the joint, a
  * world axis, or a plane or point made earlier - each beam's in its colour. Pointing at an
  * option highlights it in the view. */
-import { ChevronDown, Crosshair } from "lucide-vue-next";
-import { computed, ref } from "vue";
+import { Crosshair } from "lucide-vue-next";
+import { computed, ref, watch } from "vue";
 
 import { isPicking, startPicking, stopPicking } from "./picking";
-import { designer, hover, roleColor } from "./state";
+import { designer, hover, plain, roleColor } from "./state";
 
 const MADE_COLOR = "#7e57c2";
 
@@ -88,11 +72,12 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ pick: [value: string] }>();
 
-const open = ref(false);
+/** The beam (or other group) whose sides are shown: the chosen one's, until another is clicked. */
+const chosen = ref<string | null>(null);
+/** The sides' names as SidePicker has them */
+const SHORT: Record<string, string> = { "Reference side": "Ref", "Front side": "Front", "Opposite side": "Opp", "Back side": "Back", "End at the joint": "End", "Far end": "Far end" };
 const picking = computed(() => isPicking(props.stepId, props.field));
 const shiftHint = computed(() => (props.type === "direction" || props.type === "axis" ? " (Shift: a beam's axis)" : ""));
-const button = ref<HTMLButtonElement>();
-const place = ref<Record<string, string>>({});
 
 interface Option {
   value: string;
@@ -161,25 +146,12 @@ const current = computed(() => {
   return null;
 });
 
-function toggle() {
-  if (open.value) return close();
-  const rect = button.value!.getBoundingClientRect();
-  const below = window.innerHeight - rect.bottom;
-  place.value = {
-    left: `${rect.left}px`,
-    width: `${rect.width}px`,
-    ...(below > 260 ? { top: `${rect.bottom + 4}px`, maxHeight: `${below - 16}px` } : { bottom: `${window.innerHeight - rect.top + 4}px`, maxHeight: `${rect.top - 16}px` }),
-  };
-  open.value = true;
-}
+const opened = computed(() => groups.value.find((group) => group.label === (chosen.value ?? current.value?.group)) ?? groups.value[0]);
 
-function close() {
-  open.value = false;
-  hover(null);
-}
+watch(() => [props.stepId, props.modelValue], () => (chosen.value = null));
 
 function pick(value: string) {
-  close();
+  hover(null);
   if (value !== props.modelValue) emit("pick", value);
 }
 </script>
