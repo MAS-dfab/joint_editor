@@ -152,7 +152,7 @@ ANALYSIS_MATERIALS = (
 
 # Each beam's colour in a timeline, by its position: the panels name a beam by the same one
 # (`BEAM_COLORS` in extension/webview/timeline/state.ts). Code has no such names to match.
-ROLE_COLORS = tuple(Color.from_hex(c) for c in ("#e1bc6a", "#8fb8de", "#9fcf8a", "#d9a0c8", "#c9a37e", "#8fd0c9"))
+ROLE_COLORS = tuple(Color.from_hex(c) for c in ("#f3cf72", "#86bbe6", "#9fcf8a", "#d9a0c8", "#c9a37e", "#8fd0c9"))
 POINTED_AT_COLOR = "#00a5c8"
 
 
@@ -622,7 +622,7 @@ class Viewport:
         for index, beam in enumerate(result.beams):
             if beam.label_point is None:
                 continue
-            tag = TextTag(point=self._scaled_point(beam.label_point), text=beam.role or f"beam {index}")
+            tag = TextTag(point=self._scaled_point(beam.label_point), text=(beam.role or f"beam {index}").replace("_", " "))
             tag.guid = str(_owned_guid(self._last_mesh_by_index.get(index)))
             self._connection.add_tag(tag)
             self._label_tags.append(tag)

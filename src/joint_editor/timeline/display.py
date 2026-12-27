@@ -14,7 +14,7 @@ from compas_timber.errors import FeatureApplicationError
 SCALE = 0.001
 
 #: Each beam's colour, by its position (the first role, the second)
-BEAM_COLORS = ["#e1bc6a", "#8fb8de", "#9fcf8a", "#d9a0c8", "#c9a37e", "#8fd0c9"]
+BEAM_COLORS = ["#f3cf72", "#86bbe6", "#9fcf8a", "#d9a0c8", "#c9a37e", "#8fd0c9"]
 POINT_COLOR = "#7e57c2"
 DIMENSION_COLOR = "#7e57c2"
 

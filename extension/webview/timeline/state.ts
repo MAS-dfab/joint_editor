@@ -250,11 +250,16 @@ export function receive(next: BridgeState | null): void {
 }
 
 /** The colours of the beams in the view, by role (as Python's display.BEAM_COLORS). */
-export const BEAM_COLORS = ["#e1bc6a", "#8fb8de", "#9fcf8a", "#d9a0c8", "#c9a37e", "#8fd0c9"];
+export const BEAM_COLORS = ["#f3cf72", "#86bbe6", "#9fcf8a", "#d9a0c8", "#c9a37e", "#8fd0c9"];
 
 export function roleColor(role: string): string {
   const index = designer.state?.design.roles.indexOf(role) ?? -1;
   return index < 0 ? "#999" : BEAM_COLORS[index % BEAM_COLORS.length];
+}
+
+/** A beam's name as one reads it: `main_beam` is what the code calls it. */
+export function plain(role: string): string {
+  return role.replaceAll("_", " ");
 }
 
 /** Highlights a beam's side or a plane (as a plane field's value) in the view; null clears it. */
