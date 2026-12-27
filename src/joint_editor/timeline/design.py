@@ -23,6 +23,7 @@ from joint_editor.timeline.catalogue import JOINT
 from joint_editor.timeline.catalogue import LONG_SIDES
 from joint_editor.timeline.catalogue import NEAREST
 from joint_editor.timeline.catalogue import OWN_NORMAL
+from joint_editor.timeline.catalogue import PAIR_KINDS
 from joint_editor.timeline.catalogue import REFERENCE_KINDS
 from joint_editor.timeline.catalogue import REFERENCE_TYPES
 from joint_editor.timeline.catalogue import SIDES
@@ -139,7 +140,7 @@ def _starting_values(kind, design, position, beam=None):
     roles = design["roles"]
     a, b = roles[:2]
     steps = design["steps"][: len(design["steps"]) if position is None else position]
-    if beam is None:
+    if beam is None or (kind in PAIR_KINDS and design["topology"] == "T"):
         return _values_between(kind, design, steps, a, b)
     other = default_faces(roles, roles.index(beam))
     usual = _values_between(kind, design, steps, a, b)
@@ -164,6 +165,7 @@ def _values_between(kind, design, steps, a, b):
     depth = lengths[0] if lengths else "20"
     side = side_of(last_plane)
     axis_of_plane = f"{side[0]}.{AXIS}" if side else f"{a}.{AXIS}"
+    point = f"min({ANGLE}, 180 - {ANGLE}) / 2"  # half of what is between the beams: a point both of whose faces cut across the beam
     starts = {
         "plane": {"base": f"{b}.ref"},
         "move": {"base": last_plane, "distance": depth if lengths else "0"},
@@ -179,7 +181,7 @@ def _values_between(kind, design, steps, a, b):
         "extend": {"beam": a, "plane": last_plane},
         "extend_by": {"beam": a, "length": depth},
         "cut": {"beam": a, "plane": last_plane},
-        "double_cut": {"beam": a, "plane_a": f"{b}.ref", "plane_b": last_plane if planes else f"{b}.front"},
+        "double_cut": {"beam": a, "plane_a": f"{b}.ref", "plane_b": f"{b}.ref", "reach": f"{b}.side_depth / 3", "turn_a": point, "turn_b": f"-{point}"},
         "lap": {"beam": b, "plane": f"{a}.ref", "width": f"{a}.side_depth", "depth": depth},
         "pocket": {
             "beam": b,
@@ -197,6 +199,13 @@ def _values_between(kind, design, steps, a, b):
         "axis_anchor": {"through": JOINT, "along": f"{a}.{AXIS}", "surface": f"{b}.opp", "xaxis": f"{b}.{AXIS}"},
         "point_anchor": {"point": JOINT},
         "tenon": {"beam": a, "into": b, "plane": f"{b}.ref", "length": f"{b}.side_depth / 2", "width": f"{a}.side_width / 3", "height": f"{a}.side_depth / 2"},
+        "dovetail": {"beam": a, "into": b, "plane": f"{b}.ref", "length": f"{a}.width", "width": f"{a}.width / 3", "height": f"{b}.side_depth / 3"},
+        "step_joint": {"beam": a, "into": b, "depth": f"{b}.side_depth / 4", "heel_depth": f"{b}.side_depth / 4"},
+        "birdsmouth": {"beam": b, "depth": f"{b}.side_depth / 3", "lean_a": f"90 - {point}", "lean_b": f"90 - {point}"},
+        "ridge_lap": {"beam": a, "into": b},
+        "scarf": {"beam": a, "length": f"{a}.side_depth * 3", "depth": f"{a}.side_depth / 4", "depth_far": f"{a}.side_depth / 4"},
+        "contour": {"beam": b, "length": f"{a}.side_depth", "width": f"{b}.side_width / 2", "depth": f"{b}.side_depth / 3"},
+        "surface": {"beam": b, "length": f"{a}.side_depth * 2", "depth": f"{b}.side_depth / 3"},
     }
     # A slot's plane has to look the right way for Slot.from_plane_and_beam: for the first beam that is the far side.
     if a == design["roles"][0]:
@@ -504,8 +513,8 @@ def _check_kind(kind, values):
         twice = sorted({ref for ref in box if box.count(ref) > 1})
         if twice:
             raise ExpressionError(f"The pocket's box needs six different planes: {', '.join(twice)} is used twice")
-    elif kind == "double_cut" and values.get("plane_a") == values.get("plane_b"):
-        raise ExpressionError("Choose two different planes")
+    elif kind == "double_cut" and values.get("plane_a") == values.get("plane_b") and str(values.get("turn_a", "0")).strip() == str(values.get("turn_b", "0")).strip():
+        raise ExpressionError("The two planes are the same: choose another one, or turn them differently")
     elif kind == "halfway" and values.get("a") == values.get("b"):
         raise ExpressionError("The two directions are the same: choose two different ones")
     elif kind == "plane_3p" and len({values.get("a"), values.get("b"), values.get("c")}) < 3:
@@ -516,6 +525,10 @@ def _check_kind(kind, values):
         raise ExpressionError("The pocket makes room for another beam: choose two different ones")
     elif kind == "tenon" and values.get("beam") == values.get("into"):
         raise ExpressionError("The tenon and the mortise go on two different beams")
+    elif kind in ("dovetail", "step_joint", "ridge_lap") and values.get("beam") == values.get("into"):
+        raise ExpressionError("Choose two different beams")
+    if kind == "step_joint" and values.get("shape") == "double" and str(values.get("tenon", "0")).strip() != "0":
+        raise ExpressionError("A small tenon goes with one step or one heel, not with both")
 
 
 def reference_type(value, outputs):

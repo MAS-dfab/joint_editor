@@ -16,6 +16,7 @@ from joint_editor.timeline.catalogue import BEAM_POINTS
 from joint_editor.timeline.catalogue import EXTENSION_KINDS
 from joint_editor.timeline.catalogue import FEATURE_KINDS
 from joint_editor.timeline.catalogue import JOINT
+from joint_editor.timeline.catalogue import LENGTHENING_KINDS
 from joint_editor.timeline.catalogue import LONG_SIDES
 from joint_editor.timeline.catalogue import NEAREST
 from joint_editor.timeline.catalogue import OWN_NORMAL
@@ -130,6 +131,7 @@ class _Generator:
         self.makes_room = False  # whether a pocket makes room for a beam (the helper)
         self.keeps_rest = False  # whether a cut keeps the rest of its beam (the helper)
         self.faces_rest = False  # whether a double cut keeps the rest of its beam (the helper)
+        self.turns_planes = False  # whether a double cut turns its planes (the helper)
         self.uses_angle = checked.uses_angle()
         self.base = base_of(design)
         self.beams = "self.elements" if self.base else "self.beams"
@@ -781,7 +783,7 @@ class _Generator:
         return next(number for number, (s, _) in enumerate(self.checked.steps, start=1) if s is step)
 
     def write_extensions(self):
-        steps = [(s, f) for s, f in self.checked.steps if s["kind"] in EXTENSION_KINDS]
+        steps = [(s, f) for s, f in self.checked.steps if s["kind"] in EXTENSION_KINDS + LENGTHENING_KINDS]
         if not steps:
             return
         w = self.write
@@ -799,11 +801,25 @@ class _Generator:
                 w()
             w.owner = step["id"]
             level = self.write_step_start(step, fields, 3)
-            getattr(self, f"write_{step['kind']}")(step["fields"], fields, level)
+            does = "lengthen" if step["kind"] in LENGTHENING_KINDS else "write"
+            getattr(self, f"{does}_{step['kind']}")(step["fields"], fields, level)
             w.owner = None
         w("except Exception as error:", 2)
         w(f"raise BeamJoiningError(beams={self.beams}, joint=self, debug_info=str(error)) from error", 3)
         w()
+
+    def write_lengthening(self, beam, plane, level):
+        """Wood up to `plane` (code), if `beam` ends before it."""
+        w = self.write
+        w(f"start, end = {beam}.extension_to_plane({plane})", level)
+        w(f"{beam}.add_blank_extension(max(start, 0.0), max(end, 0.0), self.guid)", level)
+
+    def lengthen_into(self, plane, beam, by, level):
+        """Wood for what stands out past `plane` (code) by the expression `by`."""
+        w = self.write
+        w(f"plane = {plane}", level)
+        w(f"plane.point = plane.point - plane.normal * {_wrap(self.expression(by))}", level)
+        self.write_lengthening(beam, "plane", level)
 
     def write_extend(self, values, fields, level):
         beam = f"self.{values['beam']}"
@@ -834,7 +850,7 @@ class _Generator:
     def write_features(self):
         steps = [(s, f) for s, f in self.checked.steps if s["kind"] in FEATURE_KINDS]
         w = self.write
-        if not [s for s, _ in self.checked.steps if s["kind"] in EXTENSION_KINDS]:
+        if not [s for s, _ in self.checked.steps if s["kind"] in EXTENSION_KINDS + LENGTHENING_KINDS]:
             w("# ---- Joinery", 1)
             w()
         self.imports.add("from compas_timber.errors import BeamJoiningError")
@@ -874,6 +890,21 @@ class _Generator:
             w("return plane", 2)
         if self.makes_room:
             self.write_room_for()
+        if self.turns_planes:
+            self.imports.add("import math")
+            self.imports.add("from compas.geometry import Plane")
+            self.imports.add("from compas.geometry import Point")
+            self.imports.add("from compas.geometry import intersection_line_plane")
+            w()
+            w("def _turned(self, plane, beam, side_index, reach, angle, other_angle):", 1)
+            w('"""`plane` moved in by `reach`, and turned by `angle` (degrees) around the line across `beam` where its axis meets it."""', 2)
+            w("point = Point(*intersection_line_plane(beam.centerline, plane))", 2)
+            w("across = beam.ref_sides[side_index].yaxis", 2)
+            w("across = across - plane.normal * plane.normal.dot(across)", 2)
+            w("normal = plane.normal.rotated(math.radians(angle), across)", 2)
+            w("# DoubleCut tells a point from a notch by where the planes' points are: each on its own face of the point", 2)
+            w("aside = normal.cross(across).unitized() * (1 if angle > other_angle else -1)", 2)
+            w("return Plane(point - plane.normal * reach + aside, normal)", 2)
         if self.faces_rest:
             self.imports.add("from compas.geometry import Plane")
             w()
@@ -979,6 +1010,14 @@ class _Generator:
         self.imports.add("from compas_timber.fabrication import DoubleCut")
         beam = f"self.{values['beam']}"
         planes = [self.plane(values["plane_a"]), self.plane(values["plane_b"])]
+        if any(fields[key].literal != 0 for key in ("reach", "turn_a", "turn_b")):
+            self.turns_planes = True
+            index, reach = self.index(values["beam"]), self.expression(fields["reach"])
+            turn_a, turn_b = self.expression(fields["turn_a"]), self.expression(fields["turn_b"])
+            planes = [
+                f"self._turned({planes[0]}, {beam}, {index}, {reach}, {turn_a}, {turn_b})",
+                f"self._turned({planes[1]}, {beam}, {index}, {reach}, {turn_b}, {turn_a})",
+            ]
         if values.get("keep", "rest") == "rest":
             self.faces_rest = True
             planes = [f"self._facing_rest({plane}, {beam})" for plane in planes]
@@ -986,6 +1025,9 @@ class _Generator:
         self.write(f"second = {planes[1]}", level)
         self.write(f"feature = DoubleCut.from_planes_and_beam([first, second], {beam})  # it finds the side it cuts from", level)
         self.write(f"self._add_feature({beam}, feature)", level)
+
+    def lengthen_double_cut(self, values, fields, level):
+        self.lengthen_into(self.plane(values["plane_a"]), f"self.{values['beam']}", fields["reach"], level)
 
     def write_slot(self, values, fields, level):
         self.imports.add("from compas_timber.fabrication import Slot")
@@ -1040,6 +1082,194 @@ class _Generator:
         ]
         w.call("mortise = ", "Mortise.from_frame_and_beam", args, level)
         w(f"self._add_feature({into}, mortise)", level)
+
+    def lengthen_dovetail(self, values, fields, level):
+        self.lengthen_into(self.plane(values["plane"]), f"self.{values['beam']}", fields["height"], level)
+
+    def write_dovetail(self, values, fields, level):
+        self.imports.add("from compas_timber.fabrication import DovetailMortise")
+        self.imports.add("from compas_timber.fabrication import DovetailTenon")
+        w = self.write
+        beam, into = f"self.{values['beam']}", f"self.{values['into']}"
+        args = [
+            self.plane(values["plane"]),
+            beam,
+            f"start_y={self.expression(fields['offset'])}",
+            "start_depth=0.0",
+            f"rotation={self.expression(fields['rotation'])}",
+            f"length={self.expression(fields['length'])}",
+            f"width={self.expression(fields['width'])}",
+            f"height={self.expression(fields['height'])}",
+            f"cone_angle={self.expression(fields['cone_angle'])}",
+            f"flank_angle={self.expression(fields['flank_angle'])}",
+            'shape="radius"',
+            f"shape_radius={self.expression(fields['radius'])}",
+            f"ref_side_index={self.index(values['beam'], values['side'])}",
+        ]
+        w.call("dovetail = ", "DovetailTenon.from_plane_and_beam", args, level)
+        w(f"self._add_feature({beam}, dovetail)", level)
+        args = [
+            f"dovetail.frame_from_params_and_beam({beam})",
+            into,
+            "length=dovetail.length",
+            "width=dovetail.width",
+            "depth=dovetail.height",
+            "cone_angle=dovetail.cone_angle",
+            "flank_angle=dovetail.flank_angle",
+            "shape=dovetail.shape",
+            "shape_radius=dovetail.shape_radius",
+            f"ref_side_index={self.index(values['into'])}",
+        ]
+        w.call("mortise = ", "DovetailMortise.from_frame_and_beam", args, level)
+        w(f"self._add_feature({into}, mortise)", level)
+
+    def lengthen_step_joint(self, values, fields, level):
+        self.write_lengthening(f"self.{values['beam']}", self.plane(f"{values['into']}.opp"), level)
+
+    def write_step_joint(self, values, fields, level):
+        self.imports.add("from compas_timber.connections.utilities import beam_ref_side_incidence_with_vector")
+        self.imports.add("from compas_timber.fabrication import StepJoint")
+        self.imports.add("from compas_timber.fabrication import StepJointNotch")
+        w = self.write
+        beam, into = f"self.{values['beam']}", f"self.{values['into']}"
+        shape = values.get("shape", "step")
+        depth = self.expression(fields["depth"])
+        step = "0.0" if shape in ("heel", "tapered") else depth
+        heel = {"step": "0.0", "double": self.expression(fields["heel_depth"])}.get(shape, depth)
+        depths = [f"step_depth={step}", f"heel_depth={heel}"] + (["tapered_heel=True"] if shape == "tapered" else [])
+        w(f"face = {self.frame(values['into'], 'ref')}", level)
+        w(f"slant = abs({into}.centerline.direction.dot({beam}.centerline.direction))", level)
+        w(f"if slant < 0.01 or abs({into}.centerline.direction.cross({beam}.centerline.direction).unitized().dot(face.normal)) > 0.01:", level)
+        w('raise ValueError("A step needs a beam that leans along the other one: try it on beams at 60° or 45°")', level + 1)
+        w("# the side of the beam that leans over the other one", level)
+        w(f"incidence = beam_ref_side_incidence_with_vector({beam}, face.normal, ignore_ends=True)", level)
+        w("side_index = max(incidence, key=incidence.get)", level)
+        w(f"width, height = {beam}.get_dimensions_relative_to_side(side_index)", level)
+        w.call("step = ", "StepJoint.from_plane_and_beam", ["face", beam, *depths, "ref_side_index=side_index"], level)
+        args = [
+            f"{beam}.ref_sides[side_index]",
+            into,
+            "notch_width=width",
+            *depths,
+            "strut_height=height",
+            f"ref_side_index={self.index(values['into'])}",
+        ]
+        w.call("notch = ", "StepJointNotch.from_plane_and_beam", args, level)
+        tenon = fields["tenon"]
+        if tenon.literal != 0:
+            w(f"step.add_tenon(width / 4, {self.expression(tenon)})", level)
+            w(f"notch.add_mortise(width / 4, {self.expression(tenon)})", level)
+        w(f"self._add_feature({beam}, step)", level)
+        w(f"self._add_feature({into}, notch)", level)
+
+    def write_birdsmouth(self, values, fields, level):
+        self.imports.add("import math")
+        self.imports.add("from compas.geometry import Plane")
+        self.imports.add("from compas_timber.fabrication import BirdsMouth")
+        w = self.write
+        beam = f"self.{values['beam']}"
+        self.write_side_centre(values, fields, level)
+        w(f"bottom = centre - side.normal * {_wrap(self.expression(fields['depth']))}", level)
+        w("ridge = side.yaxis", level)
+        if fields["turn"].literal != 0:
+            w(f"ridge = ridge.rotated(math.radians({self.expression(fields['turn'])}), side.normal)", level)
+        for name, sign, key in (("first", "", "lean_a"), ("second", "-", "lean_b")):
+            w(f"{name} = Plane(bottom, -side.normal.rotated(math.radians({sign}{_wrap(self.expression(fields[key]))}), ridge))", level)
+        w.call("feature = ", "BirdsMouth.from_planes_and_element", ["[first, second]", beam, f"ref_side_index={self.index(values['beam'], values['side'])}"], level)
+        w(f"self._add_feature({beam}, feature)", level)
+
+    def write_side_centre(self, values, fields, level):
+        """``side``, the frame of the step's side, and ``centre``, its point where the other beam comes, moved as the fields say."""
+        w = self.write
+        other = next(role for role in self.roles if role != values["beam"])
+        w(f"side = {self.frame(values['beam'], values['side'])}", level)
+        self.imports.add("from compas.geometry import Plane")
+        w("centre = Plane.from_frame(side).closest_point(self.location)", level)
+        if self.design["topology"] != "X":  # where beams cross, the other one may run along the side
+            self.imports.add("from compas.geometry import Point")
+            self.imports.add("from compas.geometry import intersection_line_plane")
+            w(f"if abs(side.normal.dot(self.{other}.centerline.direction)) > 0.2:  # not along the side: where its axis comes in", level)
+            w(f"centre = Point(*intersection_line_plane(self.{other}.centerline, Plane.from_frame(side)))", level + 1)
+        for key, axis in (("along", "xaxis"), ("across", "yaxis")):
+            if key in fields and fields[key].literal != 0:
+                w(f"centre = centre + side.{axis} * {_wrap(self.expression(fields[key]))}", level)
+
+    def lengthen_ridge_lap(self, values, fields, level):
+        beam, into = values["beam"], values["into"]
+        for one, other in ((beam, into), (into, beam)):
+            self.write_lengthening(f"self.{one}", self.plane(f"{other}.opp"), level)
+
+    def write_ridge_lap(self, values, fields, level):
+        self.imports.add("from compas_timber.connections.utilities import beam_ref_side_incidence_with_vector")
+        self.imports.add("from compas_timber.fabrication import FrenchRidgeLap")
+        w = self.write
+        beam, into = values["beam"], values["into"]
+        w(f"sizes = [sorted((beam.width, beam.height)) for beam in (self.{beam}, self.{into})]", level)
+        w("if any(abs(one - other) > 0.01 for one, other in zip(*sizes)):", level)
+        w('raise ValueError("A french ridge lap needs two beams of the same size")', level + 1)
+        self.imports.add("from compas_timber.connections.utilities import are_beams_aligned_with_cross_vector")
+        w(f"if not are_beams_aligned_with_cross_vector(self.{beam}, self.{into}):", level)
+        w('raise ValueError("A french ridge lap needs beams that lie flat in one plane: try it on beams at 90° or 60°")', level + 1)
+        w(f"up = self.{beam}.centerline.direction.cross(self.{into}.centerline.direction)", level)
+        pick = "max" if values.get("flip") else "min"
+        for one, other, up in ((beam, into, "up"), (into, beam, "-up")):  # one lap on top, one from below
+            w(f"incidence = beam_ref_side_incidence_with_vector(self.{one}, {up}, ignore_ends=True)", level)
+            args = [f"self.{one}", f"self.{other}", self.plane(f"{other}.opp"), self.expression(fields["hole"]), f"{pick}(incidence, key=incidence.get)"]
+            w.call("feature = ", "FrenchRidgeLap.from_beam_beam_and_plane", args, level)
+            w(f"self._add_feature(self.{one}, feature)", level)
+
+    def write_scarf(self, values, fields, level):
+        self.imports.add("from compas_timber.fabrication import SimpleScarf")
+        w = self.write
+        beam = f"self.{values['beam']}"
+        w(f"end, _ = {beam}.endpoint_closest_to_point(self.location)", level)
+        args = [beam, "end", self.expression(fields["length"]), self.expression(fields["depth"]), self.expression(fields["depth_far"])]
+        if values.get("holes", "0") != "0":
+            args += [f"num_drill_hole={values['holes']}", f"drill_hole_diam={self.expression(fields['hole'])}"]
+        args.append(f"ref_side_index={self.index(values['beam'], values['side'])}")
+        w.call("feature = ", "SimpleScarf.from_beam_and_side", args, level)
+        w(f"self._add_feature({beam}, feature)", level)
+
+    def write_contour(self, values, fields, level):
+        self.imports.add("import math")
+        self.imports.add("from compas.geometry import Polyline")
+        self.imports.add("from compas_timber.fabrication import FreeContour")
+        w = self.write
+        beam = f"self.{values['beam']}"
+        self.write_side_centre(values, fields, level)
+        w(f"corners = max(3, round({self.expression(fields['corners'])}))", level)
+        w(f"length, width = {self.expression(fields['length'])}, {self.expression(fields['width'])}", level)
+        w("outline = []", level)
+        w("for number in range(corners):", level)
+        w("angle = 2 * math.pi * (number + 0.5) / corners", level + 1)
+        w("outline.append(centre + side.xaxis * (length / 2 * math.cos(angle)) + side.yaxis * (width / 2 * math.sin(angle)))", level + 1)
+        w("outline = Polyline([*outline, outline[0]])", level)
+        if fields["turn"].literal != 0:
+            w(f"outline.rotate(math.radians({self.expression(fields['turn'])}), side.normal, centre)", level)
+        args = ["outline", beam, f"depth={self.expression(fields['depth'])}", "interior=True", f"ref_side_index={self.index(values['beam'], values['side'])}"]
+        w.call("feature = ", "FreeContour.from_polyline_and_element", args, level)
+        w(f"self._add_feature({beam}, feature)", level)
+
+    def write_surface(self, values, fields, level):
+        self.imports.add("from compas_brep import NurbsSurface")
+        self.imports.add("from compas_timber.fabrication import FreeSurface")
+        w = self.write
+        beam = f"self.{values['beam']}"
+        index = self.index(values["beam"], values["side"])
+        self.write_side_centre(values, fields, level)
+        w(f"length, middle, ends = {self.expression(fields['length'])}, {self.expression(fields['depth'])}, {self.expression(fields['depth_ends'])}", level)
+        w(f"width = {beam}.get_dimensions_relative_to_side({index})[0] + 2  # just past both edges", level)
+        w("control = 2 * middle - ends  # the middle row pulls the surface halfway to it", level)
+        twist = "" if fields["twist"].literal == 0 else f" + {_wrap(self.expression(fields['twist']))} * across"
+        w("points = [", level)
+        w("[", level + 1)
+        w(f"centre + side.xaxis * (length * along) + side.yaxis * (width * across) - side.normal * (row{twist})", level + 2)
+        w("for across in (-0.5, 0.5)", level + 2)
+        w("]", level + 1)
+        w("for along, row in ((-0.5, ends), (0.0, control), (0.5, ends))", level + 1)
+        w("]", level)
+        w.call("feature = ", "FreeSurface.from_surface_and_element", ["NurbsSurface.from_points(points, 2, 1)", beam, f"ref_side_index={index}"], level)
+        w(f"self._add_feature({beam}, feature)", level)
 
     def write_cut(self, values, fields, level):
         self.imports.add("from compas_timber.fabrication import JackRafterCutProxy")

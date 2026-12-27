@@ -160,9 +160,20 @@ def test_a_copy_takes_the_numbers_and_the_beams(tmp_path):
 
 #: What the page offers where the beams meet like this (TimelinePanel.vue)
 OFFERED = {
-    "L": ("cut", "lap", "room", "pocket", "slot", "drilling", "tenon"),
-    "T": ("cut", "lap", "room", "pocket", "slot", "drilling", "tenon"),
-    "X": ("lap", "room", "pocket", "drilling"),
+    "L": (
+        "cut", "double_cut", "lap", "room", "pocket", "slot", "drilling", "tenon",
+        "ridge_lap", "scarf", "contour", "surface",
+    ),
+    "T": (
+        "cut", "double_cut", "lap", "room", "pocket", "slot", "drilling", "tenon",
+        "dovetail", "step_joint", "birdsmouth", "scarf", "contour", "surface",
+    ),
+    "X": ("lap", "room", "pocket", "drilling", "birdsmouth", "contour", "surface"),
+}
+#: What a processing says where the beams can't have it, and the beams it does work on
+NEEDS = {
+    "step_joint": ("leans along the other one", ("60\u00b0", "45\u00b0")),
+    "ridge_lap": ("french ridge lap needs", ("90\u00b0", "60\u00b0", "120\u00b0")),
 }
 
 
@@ -174,6 +185,10 @@ def test_a_processing_takes_wood_as_soon_as_it_is_added(topology, kind):
         design, added = edited(template(f"scratch:{topology}"), "add_step", {"kind": kind, "beam": beam})
         for named in stock_fixtures(f"TOPO_{topology}"):
             state = view(design, named.fixture, added).state
+            needs, works = NEEDS.get(kind, ("", (named.name,)))
+            if named.name not in works:
+                assert needs in state["errors"][added]
+                continue
             assert state["status"][added] == "ok", (beam, named.name, state["errors"])
             if (kind, beam, named.name) == ("lap", "main_beam", "Sloped 30\u00b0"):
                 continue  # compas_timber leaves the beam whole here, without an error

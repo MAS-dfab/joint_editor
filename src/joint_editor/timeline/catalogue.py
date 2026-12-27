@@ -285,12 +285,15 @@ STEP_KINDS = {
     "double_cut": {
         "label": "Double cut",
         "category": "processing",
-        "help": "Cuts a beam's end with two planes at once (a Double Cut): the line where they meet must cross the beam.",
+        "help": "Cuts a beam's end with two planes at once (a Double Cut), to a point. A birdsmouth in the other beam takes it.",
         "fields": [
             Field("beam", "Apply on", "role", section="Apply on"),
             Field("plane_a", "First plane", "plane", section="Where"),
             Field("plane_b", "Second plane", "plane", section="Where"),
-            Field("keep", "Keep", "choice", "rest", section="Where", options=_KEEP),
+            Field("reach", "Reaches past them by", "expression", "0", section="Size", unit="mm"),
+            Field("turn_a", "First turned by", "expression", "0", section="Size", unit="°"),
+            Field("turn_b", "Second turned by", "expression", "0", section="Size", unit="°"),
+            Field("keep", "Keep", "choice", "rest", section="More", options=_KEEP),
         ],
     },
     "lap": {
@@ -383,6 +386,114 @@ STEP_KINDS = {
             Field("shape", "Shape", "choice", "square", section="Options", options=(("square", "Square"), ("automatic", "Rounded, as milled"))),
         ],
     },
+    "dovetail": {
+        "label": "Dovetail & mortise",
+        "category": "processing",
+        "help": "A tenon that widens as it goes in, and the mortise it slides into from one side: it can't be pulled straight out.",
+        "fields": [
+            Field("beam", "Dovetail on", "role", section="Apply on"),
+            Field("into", "Mortise in", "role", section="Apply on"),
+            Field("plane", "Shoulder", "plane", section="Where", help="Where the dovetail starts: usually the other beam's side"),
+            Field("length", "Length", "expression", section="Size", unit="mm", help="How far it reaches down from the side it slides in from"),
+            Field("width", "Width", "expression", section="Size", unit="mm", help="At its narrow end"),
+            Field("height", "Goes in by", "expression", section="Size", unit="mm"),
+            Field("cone_angle", "Narrows by", "expression", "10", section="More", unit="°", help="How much it narrows along its length"),
+            Field("flank_angle", "Sides slope by", "expression", "15", section="More", unit="°", help="The angle of the dovetail cutter"),
+            Field("offset", "Offset across", "expression", "0", section="More", unit="mm"),
+            Field("rotation", "Rotation", "expression", "0", section="More", unit="°"),
+            Field("radius", "Corner radius", "expression", "10", section="More", unit="mm"),
+            Field("side", "Slides in from", "side", "front", section="More"),
+        ],
+    },
+    "step_joint": {
+        "label": "Step & notch",
+        "category": "processing",
+        "help": "A step on the end of a beam that meets the other at a slant, and the notch it pushes against in the other beam.",
+        "fields": [
+            Field("beam", "Step on", "role", section="Apply on"),
+            Field("into", "Notch in", "role", section="Apply on"),
+            Field(
+                "shape",
+                "Pushes at",
+                "choice",
+                "step",
+                section="Size",
+                options=(("step", "The front (step)"), ("heel", "The back (heel)"), ("tapered", "The back, tapered"), ("double", "Both")),
+            ),
+            Field("depth", "Depth", "expression", section="Size", unit="mm", help="How deep the notch is"),
+            Field("heel_depth", "Heel depth", "expression", section="More", unit="mm", help="Only where it pushes at both: how deep the heel is"),
+            Field("tenon", "Small tenon", "expression", "0", section="More", unit="mm", help="How far a small tenon stands out, against slipping sideways; 0 for none"),
+        ],
+    },
+    "birdsmouth": {
+        "label": "Birdsmouth",
+        "category": "processing",
+        "help": "A V-shaped notch in a beam's side, in which an edge of the other beam sits.",
+        "fields": [
+            Field("beam", "Apply on", "role", section="Apply on"),
+            Field("side", "Into side", "side", "ref", section="Apply on"),
+            Field("depth", "Depth", "expression", section="Size", unit="mm", help="From the side to the bottom of the V"),
+            Field("lean_a", "First face leans", "expression", section="Size", unit="°", help="0 lies flat, along the side; 90 stands straight"),
+            Field("lean_b", "Second face leans", "expression", section="Size", unit="°", help="0 lies flat, along the side; 90 stands straight"),
+            Field("along", "Move along the beam", "expression", "0", section="More", unit="mm"),
+            Field("turn", "Turned", "expression", "0", section="More", unit="°", help="Turns the V on the side; at 0 it runs straight across the beam"),
+        ],
+    },
+    "ridge_lap": {
+        "label": "French ridge lap",
+        "category": "processing",
+        "help": "Both beams' ends get the same sloped lap, so that they lock at a corner. The beams need the same size.",
+        "fields": [
+            Field("beam", "First beam", "role", section="Apply on"),
+            Field("into", "Second beam", "role", section="Apply on"),
+            Field("hole", "Hole for a pin", "expression", "0", section="Size", unit="mm", help="Its diameter; 0 for none"),
+            Field("flip", "The other way up", "bool", False, section="More"),
+        ],
+    },
+    "scarf": {
+        "label": "Scarf",
+        "category": "processing",
+        "help": "A long, sloped step on a beam's end, to join it lengthwise to a beam cut the same way.",
+        "fields": [
+            Field("beam", "Apply on", "role", section="Apply on"),
+            Field("side", "Seen from side", "side", "ref", section="Apply on"),
+            Field("length", "Length", "expression", section="Size", unit="mm"),
+            Field("depth", "Depth at the near side", "expression", section="Size", unit="mm"),
+            Field("depth_far", "Depth at the far side", "expression", section="Size", unit="mm"),
+            Field("holes", "Holes", "choice", "0", section="More", options=(("0", "None"), ("1", "One"), ("2", "Two"))),
+            Field("hole", "Hole diameter", "expression", "16", section="More", unit="mm"),
+        ],
+    },
+    "contour": {
+        "label": "Free contour",
+        "category": "processing",
+        "help": "A recess with any outline, milled into a beam's side. The outline here has as many corners as you want.",
+        "fields": [
+            Field("beam", "Apply on", "role", section="Apply on"),
+            Field("side", "Into side", "side", "ref", section="Apply on"),
+            Field("length", "Length", "expression", section="Size", unit="mm", help="Along the beam"),
+            Field("width", "Width", "expression", section="Size", unit="mm", help="Across the beam"),
+            Field("depth", "Depth", "expression", section="Size", unit="mm"),
+            Field("corners", "Corners", "expression", "6", section="Size", help="3 or more; many make it round"),
+            Field("turn", "Turned", "expression", "0", section="More", unit="°"),
+            Field("along", "Move along the beam", "expression", "0", section="More", unit="mm"),
+            Field("across", "Move across the beam", "expression", "0", section="More", unit="mm"),
+        ],
+    },
+    "surface": {
+        "label": "Free surface",
+        "category": "processing",
+        "help": "A curved surface milled into a beam's side, from one of its edges to the other: a hollow, deepest in its middle.",
+        "fields": [
+            Field("beam", "Apply on", "role", section="Apply on"),
+            Field("side", "Into side", "side", "ref", section="Apply on"),
+            Field("length", "Length", "expression", section="Size", unit="mm", help="Along the beam"),
+            Field("depth", "Depth in the middle", "expression", section="Size", unit="mm"),
+            Field("depth_ends", "Depth at its ends", "expression", "0", section="Size", unit="mm"),
+            Field("twist", "Twist", "expression", "0", section="More", unit="mm", help="How much deeper one edge of the beam is than the other in the middle"),
+            Field("along", "Move along the beam", "expression", "0", section="More", unit="mm"),
+        ],
+    },
     "face_anchor": {
         "label": "Face anchor",
         "category": "fasteners",
@@ -427,6 +538,18 @@ ANCHOR_KINDS = {"face_anchor": "FACE", "axis_anchor": "AXIS", "point_anchor": "P
 REFERENCE_KINDS = tuple(kind for kind, spec in STEP_KINDS.items() if spec.get("makes"))
 EXTENSION_KINDS = tuple(kind for kind, spec in STEP_KINDS.items() if spec["category"] == "beams")
 FEATURE_KINDS = tuple(kind for kind, spec in STEP_KINDS.items() if spec["category"] == "processing")
+#: Processings that lengthen their beam as far as they need: there is a ``lengthen_<kind>`` in the codegen
+LENGTHENING_KINDS = (
+    "double_cut",
+    "dovetail",
+    "step_joint",
+    "ridge_lap",
+)
+#: Processings shaping an end that meets the other beam, in both: where beams make a T there is one way round
+PAIR_KINDS = (
+    "dovetail",
+    "step_joint",
+)
 
 
 def makes(kind):
