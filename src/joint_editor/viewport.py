@@ -622,7 +622,7 @@ class Viewport:
         for index, beam in enumerate(result.beams):
             if beam.label_point is None:
                 continue
-            tag = TextTag(point=self._scaled_point(beam.label_point), text=(beam.role or f"beam {index}").replace("_", " "))
+            tag = TextTag(point=self._scaled_point(beam.label_point), text=beam.role or f"beam {index}")
             tag.guid = str(_owned_guid(self._last_mesh_by_index.get(index)))
             self._connection.add_tag(tag)
             self._label_tags.append(tag)

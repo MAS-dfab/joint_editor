@@ -10,7 +10,7 @@
           :class="{ 'jd-picked': group === opened }"
           @click="chosen = group.label"
         >
-          <span class="jd-swatch" :style="{ background: group.color }" />{{ plain(group.label) }}
+          <span class="jd-swatch" :style="{ background: group.color }" />{{ group.label }}
         </button>
       </div>
       <div v-else class="jd-picker-button jd-picking" role="status">
@@ -57,7 +57,7 @@ import { Crosshair } from "lucide-vue-next";
 import { computed, ref, watch } from "vue";
 
 import { isPicking, startPicking, stopPicking } from "./picking";
-import { designer, hover, plain, roleColor } from "./state";
+import { designer, hover, roleColor } from "./state";
 
 const MADE_COLOR = "#7e57c2";
 

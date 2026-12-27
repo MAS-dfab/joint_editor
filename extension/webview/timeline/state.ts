@@ -257,11 +257,6 @@ export function roleColor(role: string): string {
   return index < 0 ? "#999" : BEAM_COLORS[index % BEAM_COLORS.length];
 }
 
-/** A beam's name as one reads it: `main_beam` is what the code calls it. */
-export function plain(role: string): string {
-  return role.replaceAll("_", " ");
-}
-
 /** Highlights a beam's side or a plane (as a plane field's value) in the view; null clears it. */
 export function hover(ref: string | null): void {
   void send("hover", { ref });

@@ -7,7 +7,7 @@
     <div v-if="!designer.file.looking" class="jd-timeline-add">
       <button ref="addButton" class="jd-add-button" :aria-expanded="adding" :title="state.beam ? `Add a step to ${state.beam}` : 'Add a step'" @click="toggleMenu">add</button>
       <button v-if="state.beam" class="jd-tool jd-for-beam" :title="`New steps go on ${state.beam}. Click to let go of it.`" @click="send('beam')">
-        <span class="jd-swatch" :style="{ background: roleColor(state.beam) }" />{{ plain(state.beam) }}<X class="size-3.5" />
+        <span class="jd-swatch" :style="{ background: roleColor(state.beam) }" />{{ state.beam }}<X class="size-3.5" />
       </button>
       <Teleport to="body">
       <div v-if="adding" class="jd-catalogue-backdrop" @click="adding = false" />
@@ -68,7 +68,7 @@
           <span class="jd-step-label">{{ one.label }}</span>
         </div>
         <div class="jd-card-body">
-          <span class="jd-card-beam"><span class="jd-swatch" :style="{ background: roleColor(one.beam) }" />{{ plain(one.beam) }}</span>
+          <span class="jd-card-beam"><span class="jd-swatch" :style="{ background: roleColor(one.beam) }" />{{ one.beam }}</span>
         </div>
       </li>
       <template v-for="(step, index) in steps" :key="step.id">
@@ -101,7 +101,7 @@
               {{ output(step)!.name }}<span v-if="output(step)!.value" class="jd-card-value"> = {{ output(step)!.value }}</span>
             </code>
             <span v-for="role in beamsOf(step)" :key="role" class="jd-card-beam" :title="`Works on ${role}`">
-              <span class="jd-swatch" :style="{ background: roleColor(role) }" />{{ plain(role) }}
+              <span class="jd-swatch" :style="{ background: roleColor(role) }" />{{ role }}
             </span>
           </div>
           <div v-if="usesOf(step).length" class="jd-card-uses" :title="`Uses ${usesOf(step).join(', ')}`">
@@ -125,7 +125,7 @@ import { EyeOff, Redo2, Search, TriangleAlert, Undo2, X } from "lucide-vue-next"
 import { computed, nextTick, ref } from "vue";
 
 import { CATEGORY_COLORS, STEP_ICONS } from "./icons";
-import { designer, plain, roleColor, send, type Step } from "./state";
+import { designer, roleColor, send, type Step } from "./state";
 
 const state = computed(() => designer.state);
 const steps = computed(() => state.value?.design.steps ?? []);
