@@ -22,6 +22,7 @@ from joint_editor.viewport import BEAM_MATERIALS
 from joint_editor.viewport import CAMERA_FOV
 from joint_editor.viewport import DEBUG_MARK_COLOR
 from joint_editor.viewport import DEBUG_MARK_POINT_MATERIAL
+from joint_editor.viewport import EDGE_MATERIAL
 from joint_editor.viewport import GHOST_MATERIAL
 from joint_editor.viewport import REF_SIDE_MATERIALS
 from joint_editor.viewport import VIEWER_SCALE
@@ -69,16 +70,6 @@ class _FakeConnection:
 
 def _mesh() -> Mesh:
     return Mesh.from_polygons([[(0, 0, 0), (1, 0, 0), (1, 1, 0)]])
-
-
-def test_edges_are_on_before_any_geometry_is_pushed():
-    """Every beam is one flat colour, so a joint's cut is only visible as an edge."""
-    connection = _FakeConnection()
-
-    Viewport(connection, spawned=False)
-
-    assert connection.show_edges is True
-    assert connection.calls == []
 
 
 def test_a_live_beams_mesh_is_pushed_without_a_ghost_material():
@@ -653,7 +644,7 @@ def test_only_the_chosen_analysis_is_drawn_and_choosing_none_takes_it_away():
     assert point in connection.removed
 
 
-def test_wireframe_draws_the_breps_edges_and_leaving_it_takes_them_away():
+def test_a_beams_lines_are_its_breps_edges_in_every_render_mode():
     connection = _FakeConnection()
     viewport = Viewport(connection, spawned=False)
     cut_edges = (Polyline([[0, 0, 0], [1, 0, 0]]), Polyline([[1, 0, 0], [1, 1, 0]]))
@@ -662,9 +653,11 @@ def test_wireframe_draws_the_breps_edges_and_leaving_it_takes_them_away():
         mesh=_mesh(), role="main_beam", live=True, blank=_mesh(), edges=cut_edges, blank_edges=blank_edges
     )
     viewport.push(RunResult(beams=(beam,)))
-    assert all(material is not WIREFRAME_MATERIAL for _, material in connection.calls)  # shaded: no edges
+    shaded = [sent for sent, material in connection.calls if material is EDGE_MATERIAL]
+    assert len(shaded) == 2
 
     viewport.set_render_mode("wireframe")
+    assert all(edge in connection.removed for edge in shaded)
     edges = [sent for sent, material in connection.calls if material is WIREFRAME_MATERIAL]
     assert len(edges) == 2
     (mesh,) = [sent for sent, material in connection.calls if material is BEAM_MATERIALS["wireframe"]]
@@ -676,6 +669,15 @@ def test_wireframe_draws_the_breps_edges_and_leaving_it_takes_them_away():
         pytest.approx(2 * VIEWER_SCALE)
     )
     assert all(edge in connection.removed for edge in edges)
+
+
+def test_a_stale_beam_keeps_its_lines():
+    connection = _FakeConnection()
+    viewport = Viewport(connection, spawned=False)
+    edges = (Polyline([[0, 0, 0], [1, 0, 0]]),)
+    viewport.push(RunResult(beams=(BeamResult(mesh=_mesh(), role="main_beam", live=True, edges=edges),)))
+    viewport.push(RunResult(beams=(BeamResult(mesh=None, role="main_beam", live=False),)))
+    assert connection.removed == []
 
 
 def test_every_beam_is_named_by_its_role_and_the_names_can_be_switched_off():

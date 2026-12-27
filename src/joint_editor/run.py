@@ -44,6 +44,7 @@ from compas.datastructures import Mesh
 from compas.geometry import Point
 from compas.geometry import Polyline
 from compas_brep import Brep
+from compas_brep import BrepEdge
 from compas_timber.model import TimberModel
 
 import debug
@@ -76,6 +77,7 @@ from joint_editor.stock import supported_topology
 from joint_editor.timeline.runtime import found_topology
 
 # The Worker calls what it is asked for by its name in this module: the timeline's, too (ADR-0020).
+from joint_editor.timeline.display import mesh_of
 from joint_editor.timeline.offers import offers as timeline_offers
 from joint_editor.timeline.view import pick as timeline_pick
 from joint_editor.timeline.view import point_at as timeline_point_at
@@ -202,9 +204,20 @@ def _blank_mesh(beam: Beam) -> Mesh:
 EDGE_SEGMENTS = 24
 
 
+# Two flat faces closer to one plane than this (degrees) are strips of one curved wall.
+SMOOTH = 12.0
+
+
 def _brep_edges(brep: Brep) -> tuple[Polyline, ...]:
-    """Each of `brep`'s edges as a polyline, for drawing the beam as a wireframe."""
-    return tuple(Polyline(edge.sample_points(EDGE_SEGMENTS)) for edge in brep.edges)
+    """Each of `brep`'s edges as a polyline: the lines a beam is drawn with."""
+    return tuple(Polyline(edge.sample_points(EDGE_SEGMENTS)) for edge in brep.edges if not _is_smooth(brep, edge))
+
+
+def _is_smooth(brep: Brep, edge: BrepEdge) -> bool:
+    faces = brep.edge_faces(edge)
+    if not all(face.is_plane for face in faces):
+        return False
+    return len(faces) == 2 and faces[0].normal_at(0, 0).angle(faces[1].normal_at(0, 0), degrees=True) < SMOOTH
 
 
 # How far from a beam's middle towards its free end its name sits, as a share
@@ -408,7 +421,7 @@ def _run_joint(joint_class: type, fixture: Fixture, collector: _DebugCollector, 
         errors: list = list(errors_by_beam_id.get(id(beam), []))
         mesh, edges = None, ()
         try:
-            mesh, edges = beam.geometry.to_viewmesh(), _brep_edges(beam.geometry)
+            mesh, edges = mesh_of(beam.geometry), _brep_edges(beam.geometry)
         except Exception as exc:  # noqa: BLE001 - the developer's own code raised; a diagnostic, not a bridge error
             errors.append(GeometryFailure(message=f"{type(exc).__name__}: {exc}", line=_line_in(exc, filename)))
         errors.extend(FeatureFailure(message=error.message) for error in beam.debug_info)

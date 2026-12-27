@@ -1,11 +1,15 @@
 from __future__ import annotations
 
 import dataclasses
+import math
 
 import pytest
 from compas.datastructures import Mesh
+from compas.geometry import Box
 from compas.geometry import Frame
 from compas.geometry import Point
+from compas.geometry import Polygon
+from compas.geometry import Vector
 from compas.tolerance import TOL
 from compas_brep import Brep
 from compas_timber.connections.butt_joint import CutPlaneSpec
@@ -19,6 +23,7 @@ from joint_editor.result import FeatureFailure
 from joint_editor.result import GeometryFailure
 from joint_editor.result import LoadFailure
 from joint_editor.result import SyntaxFailure
+from joint_editor.run import _brep_edges
 from joint_editor.run import check
 from joint_editor.run import evaluate
 from joint_editor.run import run
@@ -676,3 +681,11 @@ def test_a_check_refuses_a_fixture_whose_beams_meet_other_than_the_joint_support
 
     assert check(T_BUTT_JOINT_SOURCE, on_l) == "The beams meet in L, not T: a Model refuses this joint here"
     assert check(T_BUTT_JOINT_SOURCE, on_t) is None
+
+
+def test_no_lines_are_drawn_between_the_strips_of_a_curved_wall():
+    corners = [[100 * math.cos(math.tau * i / 72), 100 * math.sin(math.tau * i / 72), 0] for i in range(72)]
+    rounded = Brep.from_extrusion(Polygon(corners), Vector(0, 0, 50))
+    assert len(rounded.edges) == 3 * 72
+    assert len(_brep_edges(rounded)) == 2 * 72  # the two outlines
+    assert len(_brep_edges(Brep.from_box(Box(1, 2, 3)))) == 12

@@ -51,12 +51,10 @@ def feature_kind(feature):
     return getattr(feature, "PROCESSING_NAME", name)
 
 
-def beam_mesh(beam, step_of=None):
-    """A beam with its features applied, as a Mesh in viewer units, and the features that
-    failed to apply: ``(mesh, [(feature, message)])``.
+def failed_features(beam):
+    """The features that can't be cut from a beam, each with why: ``[(feature, message)]``.
 
-    The features are applied one by one (as ``Beam.compute_elementgeometry``), so a feature
-    that fails is known.
+    They are applied one by one (as ``Beam.compute_elementgeometry``), so a feature that fails is known.
     """
     failed = []
     geometry = Brep.from_box(beam.blank.transformed(beam.transformation_to_local()))
@@ -67,11 +65,11 @@ def beam_mesh(beam, step_of=None):
             failed.append((feature, getattr(error, "message", str(error))))
         except Exception as error:
             failed.append((feature, str(error) or type(error).__name__))
-    return to_viewer(mesh_of(geometry.transformed(beam.modeltransformation))), failed
+    return failed
 
 
 def mesh_of(geometry):
-    """The mesh of a cut beam, in mm.
+    """The mesh that fills the faces of a Brep. Its lines are drawn from the Brep itself.
 
     Beside a curved cut, `to_viewmesh` can draw a triangle too many on a flat side: it lets an edge
     be off by a share of its length. The faces are drawn to 0.1 mm here first, and it keeps those.
@@ -124,8 +122,7 @@ def removed_meshes(feature, beam):
     for piece in waste:
         if abs(piece.volume) < 500:  # mm3: a cut just past the end, by compas_timber's own tolerance
             continue
-        mesh = piece.transformed(beam.modeltransformation).to_viewmesh()
-        meshes.append(to_viewer(mesh[0] if isinstance(mesh, tuple) else mesh))
+        meshes.append(to_viewer(mesh_of(piece.transformed(beam.modeltransformation))))
     return meshes
 
 

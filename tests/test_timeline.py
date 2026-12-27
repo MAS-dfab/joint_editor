@@ -135,6 +135,12 @@ def _crossing(angle):
     return Fixture(beams=[BeamSpec(line, 60, 120) for line in lines])
 
 
+def _mesh_volume(beam):
+    mesh = mesh_of(beam.geometry)
+    faces = np.array([[mesh.vertex_coordinates(vertex) for vertex in mesh.face_vertices(face)] for face in mesh.faces()])
+    return np.einsum("ij,ij->", faces[:, 0], np.cross(faces[:, 1], faces[:, 2])) / 6
+
+
 def _inside(beam, points):
     """Which of the points lie in the beam: a ray from there leaves its surface an odd number of times.
 
@@ -163,6 +169,10 @@ def test_a_rotational_lap_at_a_slant_closes_and_turns_out(angle):
 
     lost = sum(beam.blank.volume - beam.geometry.volume for beam in (main, cross))
     assert lost == pytest.approx(60 * 60 * 120 / math.sin(math.radians(angle)), rel=0.005)
+
+    # what fills the faces on the page has the size of the beam: no triangle too many
+    for beam in (main, cross):
+        assert _mesh_volume(beam) == pytest.approx(beam.geometry.volume, abs=500)
 
     joint = preview.joint
     section, across, _ = joint._lap_section(main, cross, joint.cross_beam_ref_side_index)

@@ -86,10 +86,9 @@ DEFAULT_PORT = 9001
 GHOST_MATERIAL = Material(color=Color.grey(), transparent=True, opacity=0.25)
 
 # How a Live beam is drawn, by the Panel's render mode. `None` is the
-# viewer's own default. Wireframe hides the mesh - faces and the outline
-# `show_edges` draws over its triangles alike - and draws the Brep's own edges
-# instead (`WIREFRAME_MATERIAL`), so a cut reads as the lines it made and not
-# as its tessellation; ghosted keeps the faces, faintly, so what is behind a
+# viewer's own default. The mesh only fills the faces: every line is an edge of
+# the Brep, so a cut reads as the lines it made and not as its tessellation.
+# Wireframe hides the faces; ghosted keeps them, faintly, so what is behind a
 # beam shows through. Neither is GHOST_MATERIAL's grey: that one means Stale,
 # and a mode is a way of looking, not a state.
 RENDER_MODES = ("shaded", "wireframe", "ghosted")
@@ -100,6 +99,7 @@ BEAM_MATERIALS: dict[str, Material | None] = {
 }
 GHOSTED_OPACITY = 0.45
 WIREFRAME_MATERIAL = LineMaterial(color=Color(0.1, 0.35, 0.45))
+EDGE_MATERIAL = LineMaterial(color=Color(0.12, 0.12, 0.12))
 
 # How far each reference-side axis line reaches from its frame's origin.
 # Fixed rather than scaled to a beam's cross-section: simple, and legible
@@ -404,11 +404,6 @@ class Viewport:
 
     def __init__(self, connection: App | Remote, *, spawned: bool, panel: Panel | None = None) -> None:
         self._connection = connection
-        # Every beam is the same flat colour, so without edges a cut or a
-        # pocket is a seam between two identical faces - the joint is there
-        # but cannot be seen. Before any geometry: the viewer only outlines
-        # meshes added after it is told to.
-        connection.show_edges = True
         self.spawned = spawned
         # The UI this viewport serves alongside its geometry. Always a Panel,
         # empty unless a caller supplied a populated one, because the routes
@@ -443,8 +438,9 @@ class Viewport:
         self._analysis: str | None = None
         self._analysis_geometry: list = []
         self._analysis_tags: list[TextTag] = []
-        # The Brep edges drawn for wireframe, replaced by every push.
-        self._edge_lines: list = []
+        # The Brep edges drawn for each beam, by its index: without them a pocket
+        # is a seam between two faces of one colour. A Stale beam keeps its own.
+        self._edge_lines: dict[int, list] = {}
         # Each beam's name, by role, and whether to draw them.
         self._labels_shown = True
         self._label_tags: list[TextTag] = []
@@ -564,7 +560,8 @@ class Viewport:
         shown: list[Mesh] = []
         material = BEAM_MATERIALS[self._render_mode]
 
-        previous_edges, self._edge_lines = self._edge_lines, []
+        previous_edges, self._edge_lines = self._edge_lines, {}
+        line_material = WIREFRAME_MATERIAL if self._render_mode == "wireframe" else EDGE_MATERIAL
 
         for index, beam in enumerate(result.beams):
             if beam.mesh is not None:
@@ -576,23 +573,23 @@ class Viewport:
                 self._last_mesh_by_index[index] = mesh
                 self._connection.add_geometry(mesh, material=self._role_material(index) or material)
                 shown.append(mesh)
-                if self._render_mode == "wireframe":
-                    for edge in beam.edges if features else beam.blank_edges:
-                        line = self._scaled(edge)
-                        line._guid = _owned_guid(mesh)  # noqa: SLF001 - dragged aside with its beam
-                        self._connection.add_geometry(line, material=WIREFRAME_MATERIAL)
-                        self._edge_lines.append(line)
+                lines = [self._scaled(edge) for edge in (beam.edges if features else beam.blank_edges)]
+                for line in lines:
+                    line._guid = _owned_guid(mesh)  # noqa: SLF001 - dragged aside with its beam
+                    self._connection.add_geometry(line, material=line_material)
+                self._edge_lines[index] = lines
             else:
                 stale_mesh = self._last_mesh_by_index.get(index)
                 if stale_mesh is not None:
                     self._connection.add_geometry(stale_mesh, material=GHOST_MATERIAL)
                     shown.append(stale_mesh)
+                    self._edge_lines[index] = previous_edges.pop(index, [])
 
         for mesh in previously_shown:
             if not any(mesh is kept for kept in shown):
                 self._connection.remove_object(mesh)
         self._shown_beam_meshes = shown
-        for line in previous_edges:
+        for line in (line for lines in previous_edges.values() for line in lines):
             self._connection.remove_object(line)
         self._push_labels(result)
 

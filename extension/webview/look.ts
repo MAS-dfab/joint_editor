@@ -5,8 +5,6 @@
  * Two faces in one plane are equally far from the camera, so which one is seen changes from pixel to pixel.
  * Each beam is drawn a hair behind the one before it, by colour, so the same one is always in front.
  * What is marked (the wood a processing takes) is in front of them all. Only the drawing moves, not the beams.
- *
- * A curved wall is made of many flat strips. Lines are drawn where faces meet at an angle, not between the strips.
  */
 import type { PluginViewer } from "@compas-dev/compas-threejs-ts";
 import { definePlugin } from "@compas-dev/compas-threejs-ts";
@@ -44,21 +42,6 @@ function push(object: THREE.Object3D, back: number): void {
   }
 }
 
-/** Two faces closer to one plane than this (degrees) are one curved wall. */
-const SMOOTH = 20;
-
-function smooth(object: THREE.Object3D): void {
-  object.traverse((child) => {
-    const lines = child as THREE.LineSegments;
-    const edges = lines.geometry as THREE.EdgesGeometry | undefined;
-    if (!lines.isLineSegments || edges?.type !== "EdgesGeometry") return;
-    const { geometry, thresholdAngle } = edges.parameters;
-    if (!geometry || thresholdAngle === SMOOTH) return;
-    lines.geometry = new THREE.EdgesGeometry(geometry, SMOOTH);
-    edges.dispose();
-  });
-}
-
 export const look = definePlugin({
   name: "look",
   setup(viewer: PluginViewer) {
@@ -74,7 +57,6 @@ export const look = definePlugin({
       const all = three.objects();
       const beams = all.filter(({ guid }) => guid.endsWith(BEAM_GUID_TAIL));
       // The first beam's colour is the lighter, yellow one: the highest number.
-      for (const { object } of all) smooth(object);
       beams.sort((a, b) => colour(b.object) - colour(a.object)).forEach(({ object }, index) => push(object, index + 1));
       for (const { guid, object } of all) if (!guid.endsWith(BEAM_GUID_TAIL)) push(object, -1);
     };

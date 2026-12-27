@@ -210,7 +210,7 @@ class _Scene:
         self._blamed = True
         step_of = {id(feature): step_id for step_id, made in self.preview.features.items() for _, feature in made}
         for role, beam in zip(self.design["roles"], self.preview.beams, strict=True):
-            for feature, message in display.beam_mesh(beam)[1]:
+            for feature, message in display.failed_features(beam):
                 step_id = step_of.get(id(feature))
                 if step_id is not None:
                     self.preview.status[step_id] = "error"

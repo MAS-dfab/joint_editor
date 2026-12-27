@@ -1508,7 +1508,7 @@ SWEPT_CONTOUR = '''
                 NurbsCurve.from_parameters(far_arc[::-1], weights, *knots),
             ]
             return FreeContour.from_nurbs_curves_and_element(curves, holding, depth=depth, interior=True, ref_side_index=milled_from)
-        steps = max(2, math.ceil(abs(math.degrees(turn)) / 5))
+        steps = max(2, math.ceil(abs(math.degrees(turn)) / 3))
         step, outside = turn / steps, 1 / math.cos(turn / steps / 2)
         outlines = []
         for here, far, near in ends:
