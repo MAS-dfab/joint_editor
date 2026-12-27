@@ -723,14 +723,17 @@ function queueEdit(path: string, work: () => Promise<void>): void {
  * out here, against the buffer as it is now, so an edit that crossed this one
  * on its way can't put it in the wrong place.
  *
- * The code's tab may be closed - the timeline is a way of working without it.
- * The edit is then saved at once, since there is no tab to leave it unsaved in.
+ * The code's tab may be closed - the timeline is a way of working without it -
+ * and the design is on disk already, so the edit is saved at once. Not over
+ * unsaved typing in the code: that is the developer's to save.
  */
 function rewriteModule(path: string, source: string): void {
   queueEdit(path, async () => {
     const uri = vscode.Uri.file(path);
     const open = vscode.workspace.textDocuments.find((doc) => doc.uri.fsPath === path);
     const document = open ?? (await vscode.workspace.openTextDocument(uri));
+    const typedIn = document.isDirty && unsavedByUs.get(path) !== document.version;
+    const hadTab = isInATab(uri);
     const before = document.getText().split(/\r?\n/);
     const after = source.split("\n");
     let start = 0;
@@ -764,10 +767,44 @@ function rewriteModule(path: string, source: string): void {
     }
     if (!(await vscode.workspace.applyEdit(edit))) {
       log.warn(`VS Code refused the timeline's edit to ${path}`);
-    } else if (!isInATab(uri)) {
-      await document.save();
+    } else if (!typedIn) {
+      await saveRewritten(document);
+      if (!hadTab) {
+        await closeUnasked(uri);
+      }
     }
   });
+}
+
+/** The version a module was left at, by path, when what the timeline wrote in it could not be saved. */
+const unsavedByUs = new Map<string, number>();
+
+async function saveRewritten(document: vscode.TextDocument): Promise<void> {
+  const path = document.uri.fsPath;
+  for (const wait of [0, 200, 1000]) {
+    await new Promise((resolve) => setTimeout(resolve, wait));
+    try {
+      if (await document.save()) {
+        unsavedByUs.delete(path);
+        return;
+      }
+    } catch (error) {
+      log.debug(`saving ${path}: ${(error as Error).message}`);
+    }
+  }
+  unsavedByUs.set(path, document.version);
+  log.warn(`${path} could not be saved, so its code is behind its timeline until the next change`);
+}
+
+/** Closes the tab VS Code gives a file by itself when it stays unsaved for a moment, unless it is being looked at. */
+async function closeUnasked(uri: vscode.Uri): Promise<void> {
+  for (const group of vscode.window.tabGroups.all) {
+    for (const tab of group.tabs) {
+      if (tab.input instanceof vscode.TabInputText && tab.input.uri.fsPath === uri.fsPath && !tab.isActive && !tab.isDirty) {
+        await vscode.window.tabGroups.close(tab, true);
+      }
+    }
+  }
 }
 
 function isInATab(uri: vscode.Uri): boolean {
