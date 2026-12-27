@@ -98,7 +98,7 @@ def scaffold_timeline(
 ) -> tuple[Path, Path]:
     """Write one of the timeline's templates as `module_path`, its class named after the file (ADR-0020).
 
-    Its steps go in the Fixture file beside it (ADR-0024), and no beams: a
+    Its steps go in the Fixture file beside it (ADR-0024), and no beams unless it needs its own: a
     timeline's topology is always known, so it has the Stock Fixtures from
     its first Run (ADR-0019). Answers both paths.
 
@@ -117,7 +117,10 @@ def scaffold_timeline(
     if existing:
         raise StarterExistsError(existing)
     design = templates.template(template)
-    return _written(module_path, fixture_path, design, stem)
+    paths = _written(module_path, fixture_path, design, stem)
+    if template in templates.BEAMS:
+        add_fixture(fixture_path, *templates.BEAMS[template])
+    return paths
 
 
 def scaffold_like(

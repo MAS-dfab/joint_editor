@@ -129,6 +129,7 @@ class _Generator:
         self.axes = set()  # roles whose axis (toward the joint) is used
         self.points = set()  # (role, "joint_point"|"far_point") used
         self.makes_room = False  # whether a pocket makes room for a beam (the helper)
+        self.draws_on_crossing = False  # whether a pocket is drawn on the crossing (the helper)
         self.keeps_rest = False  # whether a cut keeps the rest of its beam (the helper)
         self.faces_rest = False  # whether a double cut keeps the rest of its beam (the helper)
         self.turns_planes = False  # whether a double cut turns its planes (the helper)
@@ -890,6 +891,14 @@ class _Generator:
             w("return plane", 2)
         if self.makes_room:
             self.write_room_for()
+        if self.draws_on_crossing:
+            self.imports.add("import math")
+            self.imports.add("from compas.geometry import Plane")
+            self.imports.add("from compas_timber.geometry import polyhedron_from_box_planes")
+            self.write()
+            for line in ON_CROSSING.format(main=self.roles[0], cross=self.roles[1]).strip("\n").split("\n"):
+                text = line.lstrip(" ")
+                self.write(*((text, (len(line) - len(text)) // 4) if text else ()))
         if self.turns_planes:
             self.imports.add("import math")
             self.imports.add("from compas.geometry import Plane")
@@ -1297,16 +1306,28 @@ class _Generator:
 
     def write_room(self, values, fields, level):
         self.imports.add("from compas_timber.fabrication import Pocket")
-        self.makes_room = True
         beam = f"self.{values['beam']}"
         side = self.index(values["beam"], values["side"])
-        args = [f"self.{values['other']}", beam, side, f"depth={self.expression(fields['depth'])}"]
-        for key in ("play", "along", "across", "turned", "inclination", "slope", "lean"):
-            code = self.expression(fields[key])
-            if code != "0":
-                args.append(f"{key}={code}")
-        self.write.call("volume = ", "self._room_for", args, level)
+        if fields.get("corners") is not None:
+            self.draws_on_crossing = True
+            corners = fields["corners"].each(self.index)
+            if fields["corners"].uses_math:
+                self.imports.add("import math")
+            args = [f"{beam}.ref_sides[{side}]", self.expression(fields["depth"]), *corners]
+            self.write.call("volume = ", "self._box_on_crossing", args, level)
+        else:
+            self.makes_room = True
+            args = [f"self.{values['other']}", beam, side, f"depth={self.expression(fields['depth'])}"]
+            for key in ("play", "along", "across", "turned", "inclination", "slope", "lean"):
+                code = self.expression(fields[key])
+                if code != "0":
+                    args.append(f"{key}={code}")
+            self.write.call("volume = ", "self._room_for", args, level)
         args = ["volume", beam, f"allow_undercut={bool(values.get('undercut'))}", f"ref_side_index={side}"]
+        if fields.get("corners") is not None:
+            self.imports.add("from compas_timber.fabrication import MachiningLimits")
+            self.write("# all four walls count, also where a corner lies outside the beam", level)
+            args.insert(2, "machining_limits=MachiningLimits(face_limited_top=False)")
         self.write.call("feature = ", "Pocket.from_volume_and_element", args, level)
         self.write(f"self._add_feature({beam}, feature)", level)
 
@@ -1325,6 +1346,35 @@ class _Generator:
         self.write.call("feature = ", "Pocket.from_volume_and_element", args, level)
         self.write(f"self._add_feature({beam}, feature)", level)
 
+
+#: What a joint with a pocket drawn on the crossing gets as a method
+ON_CROSSING = '''
+    def _box_on_crossing(self, face, depth, first, corner, last):
+        """The box under `face` with walls from `corner` to `first` and to `last`, and two opposite them.
+
+        Each is ``(x, y)`` from the crossing: x along {cross}, y across it, both to where {main} goes.
+        """
+        up, towards = face.normal, self.{main}.centerline.direction
+        xaxis = self.{cross}.centerline.direction.unitized()
+        yaxis = up.cross(xaxis).unitized()
+        xaxis = xaxis if xaxis.dot(towards) >= 0 else xaxis * -1
+        yaxis = yaxis if yaxis.dot(towards) >= 0 else yaxis * -1
+        centre = Plane.from_frame(face).closest_point(self.location)
+        first, corner, last = (centre + xaxis * x + yaxis * y for x, y in (first, corner, last))
+        one, two = first - corner, last - corner
+        if one.cross(two).length <= 0.01 * one.length * two.length:
+            raise ValueError("The three corners of the pocket are almost on one line. If they follow the angle of the beams, try beams that cross at a slant")
+        far = first + (last - corner)
+        walls = []
+        for start, end, inside in ((corner, first, last), (last, far, first), (corner, last, first), (first, far, last)):
+            normal = (end - start).cross(up).unitized()
+            normal = normal if normal.dot(inside - start) < 0 else normal * -1
+            wall = Plane(start, normal)
+            # not exactly 45 degrees: compas_timber can't tell the walls from the ends there
+            wall.rotate(math.radians(0.0001), up, point=start)
+            walls.append(wall)
+        return polyhedron_from_box_planes(Plane.from_frame(face), Plane(centre - up * depth, -up), *walls)
+'''
 
 #: What a joint with a pocket that makes room for a beam gets as a method
 ROOM_FOR = '''

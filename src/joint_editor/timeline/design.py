@@ -494,6 +494,12 @@ def _check_step(step, roles, result, taken):
                 expressions[key] = Expression(value, roles, names)
             except ExpressionError as error:
                 raise ExpressionError(f"{label}: {_unusable(error, result)}") from None
+        elif type_ == "corners":
+            if str(value or "").strip():
+                try:
+                    expressions[key] = Expression(value, roles, names, corners=True)
+                except ExpressionError as error:
+                    raise ExpressionError(f"{label}: {_unusable(error, result)}") from None
         elif type_ == "choice" and value not in dict(field.options):
             raise ExpressionError(f"{label}: choose one of {', '.join(dict(field.options))}")
     _check_kind(kind, values)
@@ -648,7 +654,7 @@ def rename_references(design: dict, old: str, new: str):
             value = step["fields"].get(field.key)
             if value == f"@{old}":
                 step["fields"][field.key] = f"@{new}"
-            elif field.type == "expression" and isinstance(value, str):
+            elif field.type in ("expression", "corners") and isinstance(value, str):
                 step["fields"][field.key] = pattern.sub(new, value)
 
 
@@ -664,7 +670,7 @@ def rename_parameter(design: dict, old: str, new: str):
     for step in design["steps"]:
         step["condition"] = renamed(step.get("condition", ""))
         for field in STEP_KINDS.get(step["kind"], {}).get("fields", []):
-            if field.type == "expression":
+            if field.type in ("expression", "corners"):
                 step["fields"][field.key] = renamed(step["fields"].get(field.key))
 
 
@@ -689,7 +695,7 @@ def rename_role(design: dict, old: str, new: str):
                 step["fields"][field.key] = new
             elif field.type == "roles" and isinstance(value, list):
                 step["fields"][field.key] = [new if role == old else role for role in value]
-            elif field.type in (*REFERENCE_TYPES, "expression"):
+            elif field.type in (*REFERENCE_TYPES, "expression", "corners"):
                 step["fields"][field.key] = renamed(value)
 
 

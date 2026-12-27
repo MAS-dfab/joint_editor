@@ -94,7 +94,7 @@ class Expression:
         If it is empty, not an expression, or uses something unknown.
     """
 
-    def __init__(self, text, roles, parameters):
+    def __init__(self, text, roles, parameters, corners=False):
         self.text = str(text).strip()
         if not self.text:
             raise ExpressionError("Empty: type a number or an expression")
@@ -105,11 +105,17 @@ class Expression:
         self.parameters = set()
         self.beams = set()
         self.uses_angle = False
+        self._corners = corners
+        if corners:
+            body = self._tree.body
+            pairs = body.elts if isinstance(body, ast.Tuple) else []
+            if len(pairs) != 3 or not all(isinstance(pair, ast.Tuple) and len(pair.elts) == 2 for pair in pairs):
+                raise ExpressionError("Three corners, each two numbers: (0, 0), (50, 0), (50, 30)")
         self._check(self._tree, list(roles), set(parameters))
 
     def _check(self, tree, roles, parameters):
         for node in ast.walk(tree):
-            if not isinstance(node, _OPERATORS):
+            if not isinstance(node, _OPERATORS) and not (self._corners and isinstance(node, ast.Tuple)):
                 raise ExpressionError(f"Not allowed in an expression: {type(node).__name__}")
             if isinstance(node, ast.Constant) and not isinstance(node.value, (int, float, bool)):
                 raise ExpressionError("Only numbers and True/False")
@@ -155,6 +161,10 @@ class Expression:
     def uses_math(self) -> bool:
         return any((isinstance(node, ast.Call) and node.func.id not in ("min", "max", "abs")) or (isinstance(node, ast.Name) and node.id == "pi") for node in ast.walk(self._tree))
 
+    def each(self, ref_side_index) -> list[str]:
+        """The code of each of its corners."""
+        return [_Translator(ref_side_index).visit(one) for one in self._tree.body.elts]
+
     def code(self, ref_side_index) -> str:
         """The expression as code of the generated joint.
 
@@ -198,6 +208,9 @@ class _Translator(ast.NodeVisitor):
     def _wrapped(self, node, minimum):
         code = self.visit(node)
         return f"({code})" if self._precedence(node) < minimum else code
+
+    def visit_Tuple(self, node):
+        return f"({', '.join(self.visit(one) for one in node.elts)})"
 
     def visit_Constant(self, node):
         return repr(node.value)

@@ -264,6 +264,8 @@ def run(generated, design) -> Preview:
                 values[key] = eval(code, {"math": math, "__builtins__": {"min": min, "max": max, "abs": abs}}, {"self": joint})
             except Exception:
                 continue
+            if isinstance(values[key], tuple):  # corners, which are drawn
+                del values[key]
         preview.step_values[step["id"]] = values
 
     # Pockets: their box, in words

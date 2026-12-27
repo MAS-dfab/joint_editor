@@ -2,15 +2,21 @@
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import json
+import math
 import time
 
 import pytest
+from compas.geometry import Line
+from compas.geometry import Point
+from compas_brep import Brep
 
 from joint_editor import fixture_file
 from joint_editor import server
 from joint_editor.cli import main
+from joint_editor.fixture import BeamSpec
 from joint_editor.fixture import Fixture
 from joint_editor.run import run
 from joint_editor.server import Bridge
@@ -28,7 +34,9 @@ from joint_editor.timeline.source import FORMER_ORIGIN
 from joint_editor.timeline.source import carried
 from joint_editor.timeline.source import design_in
 from joint_editor.timeline.source import untouched
+from joint_editor.timeline.templates import BEAMS
 from joint_editor.timeline.templates import TEMPLATES
+from joint_editor.timeline.view import _Scene
 from joint_editor.timeline.view import view
 
 PATH = "joint.py"
@@ -100,15 +108,31 @@ def test_a_template_reads_back_untouched_and_runs(template):
 
     assert untouched(source, design)
     topology = design["topology"]
-    result = run(source, stock_fixtures(f"TOPO_{topology}")[0].fixture, filename=PATH)
+    fixture = Fixture(beams=BEAMS[template][1]) if template in BEAMS else stock_fixtures(f"TOPO_{topology}")[0].fixture
+    result = run(source, fixture, filename=PATH)
     assert result.load_failure is None
     # A finding about this one template, not about the timeline: see ADR-0020.
     if template != "pegged_tenon":
-        assert all(step["status"] == "ok" for step in _statuses(design, topology))
+        assert all(step["status"] == "ok" for step in _statuses(design, fixture))
 
 
-def _statuses(design, topology):
-    shown = view(design, stock_fixtures(f"TOPO_{topology}")[0].fixture, None)
+@pytest.mark.parametrize("angle", [30, 45, 60])
+def test_the_beams_of_a_multi_step_lap_fill_each_other(angle):
+    x, y = 300 * math.cos(math.radians(angle)), 300 * math.sin(math.radians(angle))
+    lines = Line(Point(-x, -y, 0), Point(x + 1, y + 1, 0)), Line(Point(-300, 0, 0), Point(301, 0, 0))
+    fixture = Fixture(beams=[BeamSpec(line, 100, 100) for line in lines])
+
+    beams = _Scene(_design("multi_step_lap"), fixture).preview.beams
+
+    crossing = 100 * 100 * 100 / math.sin(math.radians(angle))
+    lost = sum(beam.blank.volume - beam.geometry.volume for beam in beams)
+    assert lost == pytest.approx(crossing, rel=0.01)
+    overlap = Brep.from_boolean_intersection(beams[0].geometry, beams[1].geometry)
+    assert sum(abs(part.volume) for part in overlap) < 10
+
+
+def _statuses(design, fixture):
+    shown = view(design, fixture, None)
     return [{"status": status} for status in shown.state["status"].values()]
 
 
@@ -725,7 +749,11 @@ def test_an_older_file_of_three_beams_is_drawn_on_them(editor):
     editor.act("add_beam")
     third = ([0, 0, 0], [0, -700, 300])
     editor.source = _with_drawn_beams(editor.design, *DRAWN_T, third)
-    editor.fixture_path.unlink()
+    for _ in range(100):  # Windows won't delete it while the bridge is reading it
+        with contextlib.suppress(PermissionError):
+            editor.fixture_path.unlink()
+            break
+        time.sleep(0.1)
 
     assert editor.run()["pushed"]
     assert editor.state["fixtures"]["chosen"] == "stock:As drawn"

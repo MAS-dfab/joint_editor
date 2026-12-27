@@ -72,6 +72,7 @@ class Field(NamedTuple):
     - ``place``: a plane or a point,
     - ``direction``: an axis (as below), or the moved plane's own normal,
     - ``axis``: a beam's axis, a world axis, or a side's or plane's normal,
+    - ``corners``: three, ``(x, y), (x, y), (x, y)``, each number an expression; or empty,
     - ``expression``, ``bool``, ``choice`` (one of `options`).
     """
 
@@ -319,6 +320,14 @@ STEP_KINDS = {
             Field("side", "Starting face", "side", "ref", section="Apply on"),
             Field("depth", "Depth", "expression", section="Size", unit="mm", help="How deep it goes in from the starting face"),
             Field("play", "Play", "expression", "0", section="Size", unit="mm", help="The gap left on each side of the other beam"),
+            Field(
+                "corners",
+                "Corners",
+                "corners",
+                "",
+                section="More",
+                help="Three corners of its own instead of the other beam's width: (x, y), (x, y), (x, y), measured from the crossing. x goes along cross_beam, y across it, both to where main_beam goes. The fourth follows.",
+            ),
             Field("inclination", "Inclination", "expression", "0", section="More", unit="\u00b0", help="Tips the floor: deeper towards one end"),
             Field("slope", "Slope", "expression", "0", section="More", unit="\u00b0", help="Tips the floor sideways"),
             Field("lean", "Walls open by", "expression", "0", section="More", unit="\u00b0", help="Leans the walls outwards, so it is wider at the starting face"),
