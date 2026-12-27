@@ -128,7 +128,6 @@ class _Generator:
         self.ends = set()  # (role, "joint_end"|"far_end") used
         self.axes = set()  # roles whose axis (toward the joint) is used
         self.points = set()  # (role, "joint_point"|"far_point") used
-        self.makes_room = False  # whether a pocket makes room for a beam (the helper)
         self.draws_on_crossing = False  # whether a pocket is drawn on the crossing (the helper)
         self.sweeps = set()  # what is swept about an axis: "outline", "wall" (the helpers)
         self.keeps_rest = False  # whether a cut keeps the rest of its beam (the helper)
@@ -674,7 +673,6 @@ class _Generator:
     def write_intersection(self, values, fields):
         self.imports.add("from compas.geometry import Line")
         self.imports.add("from compas.geometry import Point")
-        self.imports.add("from compas.geometry import Point")
         self.imports.add("from compas.geometry import intersection_line_plane")
         self.imports.add("from compas.geometry import intersection_plane_plane")
         w = self.write
@@ -896,8 +894,6 @@ class _Generator:
             w("if plane.normal.dot(far - plane.point) > 0:", 2)
             w("return Plane(plane.point, -plane.normal)", 3)
             w("return plane", 2)
-        if self.makes_room:
-            self.write_room_for()
         if self.sweeps:
             self.imports.add("import math")
             self.imports.add("from compas.geometry import Frame")
@@ -946,16 +942,6 @@ class _Generator:
             w("if plane.normal.dot(far - plane.point) < 0:", 2)
             w("return Plane(plane.point, -plane.normal)", 3)
             w("return plane", 2)
-
-    def write_room_for(self):
-        """The helper of `write_room`: the box one beam takes up in another."""
-        self.imports.add("import math")
-        self.imports.add("from compas.geometry import Plane")
-        self.imports.add("from compas.geometry import Point")
-        self.imports.add("from compas.geometry import intersection_line_plane")
-        self.imports.add("from compas.geometry import intersection_plane_plane")
-        self.imports.add("from compas_timber.geometry import polyhedron_from_box_planes")
-        self.write_text(ROOM_FOR)
 
     def write_text(self, helper):
         """A helper method, as it is."""
@@ -1357,52 +1343,62 @@ class _Generator:
         self.write(f"self._add_feature({beam}, feature)", level)
 
     def write_room(self, values, fields, level):
-        self.imports.add("from compas_timber.fabrication import Pocket")
-        beam = f"self.{values['beam']}"
+        """A pocket where the other beam sits, from the planes of both beams' sides, as compas_timber's butt joint makes its own."""
+        beam, other = f"self.{values['beam']}", f"self.{values['other']}"
         side = self.index(values["beam"], values["side"])
         if fields.get("corners") is not None:
             self.draws_on_crossing = True
-            corners = fields["corners"].each(self.index)
-            if fields["corners"].uses_math:
-                self.imports.add("import math")
-            args = [f"{beam}.ref_sides[{side}]", self.expression(fields["depth"]), *corners]
+            args = [f"{beam}.ref_sides[{side}]", self.expression(fields["depth"]), *fields["corners"].each(self.index)]
             self.write.call("volume = ", "self._box_on_crossing", args, level)
-        elif fields.get("floor") is not None:
-            self.sweeps.add("floor")
-            args = [beam, f"self.{values['other']}", self.index(values["other"], "ref"), side, *fields["floor"].each(self.index)]
-            self.write.call("volume = ", "self._down_to_floor", args, level)
-        else:
-            self.makes_room = True
-            args = [f"self.{values['other']}", beam, side, f"depth={self.expression(fields['depth'])}"]
-            for key in ("play", "along", "across", "turned", "inclination", "slope", "lean"):
-                code = self.expression(fields[key])
-                if code != "0":
-                    args.append(f"{key}={code}")
-            self.write.call("volume = ", "self._room_for", args, level)
-        undercut = bool(values.get("undercut"))
-        if fields.get("corners") is None and fields.get("floor") is not None:
-            self.write("# its walls go straight up from the face; compas_timber measures them from the sloping floor and would lean them", level)
-            undercut = True
-        args = ["volume", beam, f"allow_undercut={undercut}", f"ref_side_index={side}"]
-        if fields.get("corners") is not None:
             self.imports.add("from compas_timber.fabrication import MachiningLimits")
             self.write("# all four walls count, also where a corner lies outside the beam", level)
-            args.insert(2, "machining_limits=MachiningLimits(face_limited_top=False)")
-        self.write.call("feature = ", "Pocket.from_volume_and_element", args, level)
-        self.write(f"self._add_feature({beam}, feature)", level)
+            self.write_pocket_in(values, level, "machining_limits=MachiningLimits(face_limited_top=False)")
+            return
+        if fields.get("floor") is not None:
+            self.sweeps.add("floor")
+            args = [beam, other, self.index(values["other"], "ref"), side, *fields["floor"].each(self.index)]
+            self.write.call("volume = ", "self._down_to_floor", args, level)
+            self.write("# its walls go straight up from the face; compas_timber measures them from the sloping floor and would lean them", level)
+            self.write_pocket_in({**values, "undercut": True}, level)
+            return
+        # In an X the reference sides face each other; in the others they face along the other beam. So the other beam
+        # goes into this side, between its own four sides, or lies along it, and this beam's sides close the ends.
+        faces = values["side"] in ("ref", "opp")
+        crosses = self.design["topology"] == "X"
+        goes_in = faces != crosses
+        across = ("front", "back") if crosses else ("ref", "opp")
+        around = [(values["other"], key) for key in (("ref", "opp", "front", "back") if goes_in else across)]
+        around += [] if goes_in else [(values["beam"], key) for key in across]
+        self.write(f"side = {self.frame(values['beam'], values['side'])}", level)
+        self.imports.add("from compas.geometry import Plane")
+        self.write("top_plane = Plane.from_frame(side)", level)
+        self.write(f"bottom_plane = top_plane.translated(side.normal * -{_wrap(self.expression(fields['depth']))})", level)
+        tips = [(fields[key], axis) for key, axis in (("inclination", "yaxis"), ("slope", "xaxis")) if fields[key].literal != 0]
+        if tips:
+            self.imports.add("import math")
+            if goes_in:
+                self.imports.add("from compas.geometry import intersection_line_plane")
+                self.write(f"middle = intersection_line_plane({other}.centerline, bottom_plane)", level)
+            else:
+                self.write("middle = bottom_plane.closest_point(self.location)", level)
+        for angle, axis in tips:
+            self.write(f"bottom_plane.rotate(math.radians({self.expression(angle)}), side.{axis}, point=middle)", level)
+        self.write_box(["bottom_plane", "top_plane", *(self.plane(".".join(one)) for one in around)], level)
+        self.write_pocket_in(values, level)
 
     def write_pocket(self, values, fields, level):
-        self.imports.add("from compas_timber.fabrication import Pocket")
+        self.write_box([self.plane(values[key]) for key in ("top", "bottom", "side_a", "side_b", "end_a", "end_b")], level)
+        self.write_pocket_in(values, level)
+
+    def write_box(self, planes, level):
         self.imports.add("from compas_timber.geometry import polyhedron_from_box_planes")
-        beam = f"self.{values['beam']}"
-        planes = [self.plane(values[key]) for key in ("top", "bottom", "side_a", "side_b", "end_a", "end_b")]
         self.write.call("volume = ", "polyhedron_from_box_planes", planes, level)
-        args = [
-            "volume",
-            beam,
-            f"allow_undercut={bool(values.get('undercut'))}",
-            f"ref_side_index={self.index(values['beam'], values['side'])}",
-        ]
+
+    def write_pocket_in(self, values, level, *limits):
+        """The pocket that takes `volume` out of the step's beam."""
+        self.imports.add("from compas_timber.fabrication import Pocket")
+        beam = f"self.{values['beam']}"
+        args = ["volume", beam, *limits, f"allow_undercut={bool(values.get('undercut'))}", f"ref_side_index={self.index(values['beam'], values['side'])}"]
         self.write.call("feature = ", "Pocket.from_volume_and_element", args, level)
         self.write(f"self._add_feature({beam}, feature)", level)
 
@@ -1564,42 +1560,6 @@ SWEPT_FLOOR = '''
         ends = [Plane.from_frame(turning.ref_sides[(start + turn) % 4]) for turn in (1, 3)]
         return polyhedron_from_box_planes(Plane.from_frame(face), floor, *walls, *ends)
 '''
-
-#: What a joint with a pocket that makes room for a beam gets as a method
-ROOM_FOR = '''
-    def _room_for(self, other, beam, side, depth, play=0, along=0, across=0, turned=0, inclination=0, slope=0, lean=0):
-        """The box that `other` takes up in `beam`, from the face `side` to `depth` below it."""
-        face = beam.ref_sides[side % 4]
-        up = face.normal
-        # its walls are the sides of `other`: all four where it goes into the face, two where it lies along it
-        sides = [Plane.from_frame(frame) for frame in other.ref_sides[:4]]
-        pairs = sorted([sides[0::2], sides[1::2]], key=lambda pair: abs(pair[0].normal.dot(up)))
-        goes_in = abs(other.centerline.direction.dot(up)) > 0.34  # by more than 20 degrees
-        walls = pairs[0] + pairs[1] if goes_in else pairs[0]
-        ends = [] if goes_in else [Plane.from_frame(beam.ref_sides[(side + turn) % 4]) for turn in (1, 3)]
-
-        if goes_in:
-            middle = Point(*intersection_line_plane(other.centerline, Plane.from_frame(face)))
-        else:
-            middle = Plane.from_frame(face).closest_point(self.location)
-        middle = Point(*middle) + face.xaxis * along + face.yaxis * across
-        floor = Plane(middle - up * depth, -up)
-        # not exactly 45 degrees: compas_timber can't tell the walls from the ends there
-        turn = math.radians(turned + 0.0001) if turned else 0
-        for wall in walls:
-            wall.point = wall.point + wall.normal * play + face.xaxis * along + face.yaxis * across
-            wall.rotate(turn, up, point=middle)
-            if lean:
-                hinge = intersection_plane_plane(wall, floor)
-                wall.rotate(math.radians(-lean), wall.normal.cross(up), point=hinge[0])
-        xaxis = face.xaxis.rotated(turn, up)
-        floor.rotate(math.radians(inclination), up.cross(xaxis), point=floor.point)
-        floor.rotate(math.radians(slope), xaxis, point=floor.point)
-        if ends and abs(walls[0].normal.dot(ends[0].normal)) > 0.99:
-            raise ValueError("Turned this far, the pocket runs along the beam and has no ends. Turn it less.")
-        return polyhedron_from_box_planes(Plane.from_frame(face), floor, *walls, *ends)
-'''
-
 
 def _lengthens(step):
     """Whether a step makes a beam longer. A tenon from before it did says that it doesn't."""

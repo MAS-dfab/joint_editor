@@ -172,16 +172,6 @@ const note = computed(() => {
   return "";
 });
 
-/** Kinds that can be drawn by points instead: the field with the points, and those that do nothing then. */
-const DRAWN: Record<string, { by: string; unused: string[] }[]> = {
-  room: [
-    { by: "corners", unused: ["floor", "play", "inclination", "slope", "lean", "turned", "along", "across"] },
-    { by: "floor", unused: ["corners", "depth", "play", "inclination", "slope", "lean", "turned", "along", "across"] },
-  ],
-  contour: [{ by: "swept", unused: ["length", "width", "corners", "turn", "along", "across"] }],
-  surface: [{ by: "swept", unused: ["length", "depth", "depth_ends", "twist", "along"] }],
-};
-
 /** The fields, by section, in their order. A plane made from another plane can't be tilted (no axis). */
 const sections = computed(() => {
   let fields = kind.value?.fields ?? [];
@@ -191,10 +181,9 @@ const sections = computed(() => {
   if (state.value?.design.roles.length === 2) {
     fields = fields.filter((field) => field.key !== "other"); // there is only one other beam
   }
-  const drawn = DRAWN[step.value?.kind ?? ""]?.find(({ by }) => step.value?.fields[by]);
-  if (drawn) {
-    fields = fields.filter((field) => !drawn.unused.includes(field.key));
-  }
+  // another way to draw the step: only where a joint uses it, and then without what it stands in for
+  const unused = fields.filter((field) => field.instead_of.length && value(field)).flatMap((field) => field.instead_of);
+  fields = fields.filter((field) => !unused.includes(field.key) && (!field.instead_of.length || value(field)));
   if (kind.value?.parts.length) {
     fields = fields.filter((field) => field.type !== "role"); // each of its two nodes says its beam
   }

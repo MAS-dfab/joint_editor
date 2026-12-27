@@ -74,6 +74,9 @@ class Field(NamedTuple):
     - ``axis``: a beam's axis, a world axis, or a side's or plane's normal,
     - ``corners``: points, ``(x, y), (x, y), (x, y)``, `count` of them, each number an expression (a point can have four); or empty,
     - ``expression``, ``bool``, ``choice`` (one of `options`).
+
+    A field with `instead_of` is another way to draw the step, for the few joints that need it: the page shows it only
+    where a joint uses it, and then not the fields it stands in for.
     """
 
     key: str
@@ -85,6 +88,7 @@ class Field(NamedTuple):
     help: str = ""
     options: tuple = ()
     count: int = 3
+    instead_of: tuple = ()
 
 
 #: The types of field that name geometry
@@ -320,7 +324,6 @@ STEP_KINDS = {
             Field("other", "Room for", "role", section="Apply on"),
             Field("side", "Starting face", "side", "ref", section="Apply on"),
             Field("depth", "Depth", "expression", section="Size", unit="mm", help="How deep it goes in from the starting face"),
-            Field("play", "Play", "expression", "0", section="Size", unit="mm", help="The gap left on each side of the other beam"),
             Field(
                 "corners",
                 "Corners",
@@ -328,6 +331,7 @@ STEP_KINDS = {
                 "",
                 section="More",
                 help="Three corners of its own instead of the other beam's width: (x, y), (x, y), (x, y), measured from the crossing. x goes along cross_beam, y across it, both to where main_beam goes. The fourth follows.",
+                instead_of=("floor", "inclination", "slope"),
             ),
             Field(
                 "floor",
@@ -337,13 +341,10 @@ STEP_KINDS = {
                 section="More",
                 count=2,
                 help="Instead of a depth: two points the floor goes through, (x, y) as in a swept surface of a free surface.",
+                instead_of=("corners", "depth", "inclination", "slope"),
             ),
             Field("inclination", "Inclination", "expression", "0", section="More", unit="\u00b0", help="Tips the floor: deeper towards one end"),
             Field("slope", "Slope", "expression", "0", section="More", unit="\u00b0", help="Tips the floor sideways"),
-            Field("lean", "Walls open by", "expression", "0", section="More", unit="\u00b0", help="Leans the walls outwards, so it is wider at the starting face"),
-            Field("turned", "Turned", "expression", "0", section="More", unit="\u00b0", help="Turns it on the starting face"),
-            Field("along", "Move along the beam", "expression", "0", section="More", unit="mm"),
-            Field("across", "Move across the beam", "expression", "0", section="More", unit="mm"),
             Field("undercut", "Allow undercuts (conical tool)", "bool", False, section="More"),
         ],
     },
@@ -507,6 +508,7 @@ STEP_KINDS = {
                 "",
                 section="More",
                 help="Another outline: a line turned about a point until it is out of the beam. (x, y) of its two ends, then of the point. x goes along this beam from the crossing, to the right as you look along the other beam; y goes up out of the side where the other beam comes in. Into the front or back side. Two more numbers say how much x and y change for each mm main_beam moves along x on its way across, on beams at a slant; without them it moves along.",
+                instead_of=("length", "width", "corners", "turn", "along", "across"),
             ),
             Field("turn", "Turned", "expression", "0", section="More", unit="°"),
             Field("along", "Move along the beam", "expression", "0", section="More", unit="mm"),
@@ -531,6 +533,7 @@ STEP_KINDS = {
                 section="More",
                 count=2,
                 help="Another surface: the arc of a point turned about another one until it is out of the other beam. (x, y) of the point, then of the one it turns about. x goes along the other beam from the crossing, to the right as you look along this one; y goes up out of its side where this beam comes in. Two more numbers say how much x and y change for each mm main_beam moves along x on its way across, on beams at a slant; without them it moves along.",
+                instead_of=("length", "depth", "depth_ends", "twist", "along"),
             ),
             Field("twist", "Twist", "expression", "0", section="More", unit="mm", help="How much deeper one edge of the beam is than the other in the middle"),
             Field("along", "Move along the beam", "expression", "0", section="More", unit="mm"),

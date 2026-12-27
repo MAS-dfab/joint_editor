@@ -528,6 +528,7 @@ def vocabulary() -> dict[str, Any]:
                         "unit": one.unit,
                         "help": one.help,
                         "options": [list(option) for option in one.options],
+                        "instead_of": list(one.instead_of),
                     }
                     for one in spec["fields"]
                 ],

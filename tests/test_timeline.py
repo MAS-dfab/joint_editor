@@ -40,6 +40,7 @@ from joint_editor.timeline.source import design_in
 from joint_editor.timeline.source import untouched
 from joint_editor.timeline.templates import BEAMS
 from joint_editor.timeline.templates import TEMPLATES
+from joint_editor.timeline.templates import template
 from joint_editor.timeline.view import _Scene
 from joint_editor.timeline.view import view
 
@@ -408,6 +409,46 @@ def test_a_step_works_on_the_chosen_beam(kind, beam):
         return
     shown = view(design, stock_fixtures("TOPO_T")[0].fixture, None)
     assert shown.state["errors"] == {}
+
+
+def _pocketed(topology, **fields):
+    design = template(f"scratch:{topology}")
+    design["steps"].append(step := new_step("room", design))
+    step["fields"].update(fields)
+    return design
+
+
+@pytest.mark.parametrize("side", ["ref", "front", "opp", "back"])
+@pytest.mark.parametrize("beam", ["main_beam", "cross_beam"])
+@pytest.mark.parametrize("topology", ["L", "T", "X"])
+def test_a_pocket_is_the_box_between_six_sides_of_the_beams(topology, beam, side):
+    other = "cross_beam" if beam == "main_beam" else "main_beam"
+    design = _pocketed(topology, beam=beam, other=other, side=side)
+    assert "polyhedron_from_box_planes" in generate(design).source
+
+    for named in stock_fixtures(f"TOPO_{topology}"):
+        preview = _Scene(design, named.fixture).preview
+        assert preview.errors == {}, named.name
+
+
+def test_a_floor_that_tips_takes_as_much_wood_as_a_flat_one():
+    """It tips about its middle, also between beams at a slant."""
+    slant = next(named.fixture for named in stock_fixtures("TOPO_T") if named.name == "60°")
+    flat, tipped = (
+        _Scene(_pocketed("T", undercut=True, **angles), slant).preview.beams[1].geometry.volume
+        for angles in ({}, {"inclination": "8", "slope": "-5"})
+    )
+
+    assert tipped == pytest.approx(flat, abs=10)
+
+
+def test_a_joint_saved_with_options_a_pocket_had_still_opens():
+    design = _pocketed("T", play="2", lean="0", turned="0", along="0", across="0")
+
+    opened = normalized(json.loads(json.dumps(design)))
+
+    assert view(opened, stock_fixtures("TOPO_T")[0].fixture, None).state["errors"] == {}
+    assert "play" not in generate(opened).source
 
 
 def test_a_beam_is_not_cut_with_its_own_plane():
