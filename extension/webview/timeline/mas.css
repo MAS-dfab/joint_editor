@@ -311,8 +311,7 @@ html .je-toolbar .je-segment[aria-pressed="true"] {
   font-size: 11px;
 }
 
-.jd-setting p,
-.jd-value-help {
+.jd-setting p {
   margin: 1px 0 0;
   color: var(--je-muted);
   font-size: 11px;
@@ -424,12 +423,6 @@ html .je-toolbar .je-segment[aria-pressed="true"] {
 
 .jd-machining dd {
   text-align: right;
-}
-
-.jd-machining .jd-value-help {
-  grid-column: 1 / -1;
-  margin-bottom: 5px;
-  text-align: left;
 }
 
 /* ---- Along the bottom: the beams, then the processings ---- */

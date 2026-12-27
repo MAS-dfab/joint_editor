@@ -16,6 +16,8 @@ export interface FieldSpec {
   options: [string, string][];
   /** The fields it stands in for, where a joint uses it; else it isn't shown */
   instead_of: string[];
+  /** The field it goes with: shown where that one is used */
+  only_with: string;
 }
 
 export interface StepKind {

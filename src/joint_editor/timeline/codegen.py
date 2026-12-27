@@ -1268,7 +1268,10 @@ class _Generator:
         self.sweeps.add("wall")
         beam = f"self.{values['beam']}"
         other = next(role for role in self.roles if role != values["beam"])
-        args = [beam, f"self.{other}", self.index(other, "ref"), *fields["swept"].each(self.index)]
+        # that around the hook is milled from the side away from the other beam
+        args = [beam, f"self.{other}", self.index(other, "ref"), *fields["swept"].each(self.index), f"hook={values['side'] == 'opp'}"]
+        if values.get("half"):
+            args.append(f'half="{values["half"]}"')
         self.write.call("wall = ", "self._swept_wall", args, level)
         self.write.call("feature = ", "FreeSurface.from_surface_and_element", ["wall", beam, f"ref_side_index={self.index(values['beam'], values['side'])}"], level)
         self.write(f"self._add_feature({beam}, feature)", level)
@@ -1449,10 +1452,11 @@ SWEEPING = '''
         section = Frame(middle, across.cross(up), up)
         return section, across, along.dot(section.xaxis) / along.dot(across)
 
-    def _swept_point(self, point, moved):
-        """Where a point ``(x, y)`` of the middle is after `turning` moved by `moved`. It moves along, or as its other two numbers say."""
-        x, y, along, up = (*point, 1, 0)[:4]
-        return x + along * moved, y + up * moved
+    def _swept_point(self, point, distance, moves):
+        """Where a point ``(x, y)`` is `distance` from the middle of the beam, as `turning` moves there: along, or as its next
+        two numbers say. Two more say how it moves for each mm away from the middle, to either side."""
+        x, y, along, up, out_x, out_y = [*point, *(1, 0, 0, 0)[len(point) - 2 :]]
+        return x + along * distance * moves + out_x * abs(distance), y + up * distance * moves + out_y * abs(distance)
 
     def _turn_up(self, point, centre, height):
         """How far (radians) `point` turns about `centre` until it is at `height`."""
@@ -1485,14 +1489,14 @@ SWEPT_CONTOUR = '''
         start = across.dot(face.point - section.point)
         ends = []  # where it is on the side it is milled from, and `depth` behind it
         for distance in (start, start - math.copysign(depth, start)):
-            line = [self._swept_point(point, distance * moves) for point in (far, near)]
+            line = [self._swept_point(point, distance, moves) for point in (far, near)]
             # both ends beside the centre and under the side, `far` the further one
             if not 0 < (line[1][0] - centre[0]) / (line[0][0] - centre[0] or 1) < 1 or max(line[0][1], line[1][1]) >= 0:
                 raise ValueError("There is no room to turn it out like this. Make it less deep, or move the point it turns about further away")
             ends.append((Frame(section.point + across * distance, section.xaxis, section.yaxis), *line))
         # until 5 mm above the side, at both ends
         turn = max((self._turn_up(point, centre, 5) for _, *line in ends for point in line), key=abs)
-        if abs(moves) < 0.001:  # the same all the way: exact arcs
+        if math.dist(ends[0][1], ends[1][1]) + math.dist(ends[0][2], ends[1][2]) < 0.001:  # the same all the way: exact arcs
             here, far, near = ends[0]
             near_arc, weights = self._arc(here, near, centre, turn)
             far_arc, _ = self._arc(here, far, centre, turn)
@@ -1521,20 +1525,33 @@ SWEPT_CONTOUR = '''
 '''
 
 SWEPT_WALL = '''
-    def _swept_wall(self, turning, holding, side, point, centre):
-        """The surface `point` makes, turned about `centre` until it is out of `holding`, as wide as `holding`."""
+    def _swept_wall(self, turning, holding, side, point, centre, hook, half=None):
+        """The surface `point` makes, turned about `centre` until it is out of `holding`, as wide as `holding` or its front or back `half`.
+
+        It goes on past the wood it leaves: that of the `hook` down, until under `centre`; half an outer one flat outwards, on top."""
         section, across, moves = self._lap_section(turning, holding, side)
-        half = holding.get_dimensions_relative_to_side(side)[0] / 2 + 0.001
+        wide = holding.get_dimensions_relative_to_side(side)[0] / 2 + 0.001
+        start, end = -wide, wide
+        if half:
+            # a little past the middle, and not both walls to the same place: the geometry kernel loses one of them there
+            start, end = -0.01 if hook else -0.02, wide
+            if (holding.front_side(side).normal.dot(across) > 0) != (half == "front"):
+                start, end = -end, -start
         rows = []
-        for distance in (-half, 0, half):
-            x, y = self._swept_point(point, distance * moves)
+        for distance in (start, (start + end) / 2, end):
+            x, y = self._swept_point(point, distance, moves)
             dx, dy = x - centre[0], y - centre[1]
-            # it starts 5 mm further back, to cross the floor instead of only touching it, but not past the lowest point
-            back = min(5 / math.hypot(dx, dy), 0.5 * math.atan2(abs(dx), abs(dy)))
+            lowest = math.atan2(abs(dx), abs(dy))
+            back = 0.9 * lowest if hook else min(5 / math.hypot(dx, dy), 0.5 * lowest)  # to cross the floor, not only touch it
             back = back if dx < 0 else -back
             here = Frame(section.point + across * distance, section.xaxis, section.yaxis)
-            start = (centre[0] + dx * math.cos(back) - dy * math.sin(back), centre[1] + dx * math.sin(back) + dy * math.cos(back))
-            points, weights = self._arc(here, start, centre, self._turn_up(start, centre, 0))
+            low = (centre[0] + dx * math.cos(back) - dy * math.sin(back), centre[1] + dx * math.sin(back) + dy * math.cos(back))
+            points, weights = self._arc(here, low, centre, self._turn_up(low, centre, 0))
+            if half and not hook:
+                out = section.xaxis * math.copysign(wide, dx)
+                top = points[-1] + section.yaxis * 5 + out * 0.05  # not straight up: the geometry kernel loses the wall then
+                points += [(points[-1] + top) * 0.5, top, top + out * 0.5, top + out]
+                weights += [1.0] * 4
             rows.append([(*(Point(*one) * weight), weight) for one, weight in zip(points, weights)])
         first, middle, last = rows
         # through the arc in the middle as well
@@ -1542,7 +1559,8 @@ SWEPT_WALL = '''
         rows = list(zip(first, middle, last))
         points = [[Point(x / weight, y / weight, z / weight) for x, y, z, weight in row] for row in rows]
         weights = [[one[3] for one in row] for row in rows]
-        return NurbsSurface.from_parameters(points, weights, [0.0, 1.0], [0.0, 1.0], [3, 3], [3, 3], 2, 2)
+        knots, repeats = ([0.0, 1.0], [3, 3]) if len(points) == 3 else ([0.0, 1.0, 2.0, 3.0], [3, 2, 2, 3])
+        return NurbsSurface.from_parameters(points, weights, knots, [0.0, 1.0], repeats, [3, 3], 2, 2)
 '''
 
 SWEPT_FLOOR = '''
@@ -1551,7 +1569,7 @@ SWEPT_FLOOR = '''
         section, across, moves = self._lap_section(turning, holding, side)
         corners = []
         for point, distance in ((far, 0), (near, 0), (near, 10)):
-            x, y = self._swept_point(point, distance * moves)
+            x, y = self._swept_point(point, distance, moves)
             corners.append(section.point + across * distance + section.xaxis * x + section.yaxis * y)
         face = turning.ref_sides[start]
         floor = Plane.from_three_points(*corners)

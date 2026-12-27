@@ -163,17 +163,17 @@ def _inside(beam, points):
     return ((u >= 0) & (v >= 0) & (u + v <= 1) & ahead).sum(1) % 2 == 1
 
 
-@pytest.mark.parametrize("angle", [45, 60, 120, 135])
-def test_a_rotational_lap_at_a_slant_closes_and_turns_out(angle):
-    preview = _Scene(_design("rotational_lap"), _crossing(angle)).preview
+@pytest.mark.parametrize(
+    ("joint", "angle"),
+    [*(("rotational_lap", angle) for angle in (45, 60, 120, 135)), *(("rotational_chevron", angle) for angle in (60, 90, 120))],
+)
+def test_a_rotational_lap_closes_and_turns_out(joint, angle):
+    preview = _Scene(_design(joint), _crossing(angle)).preview
     main, cross = preview.beams
 
-    lost = sum(beam.blank.volume - beam.geometry.volume for beam in (main, cross))
+    # by what is drawn on the page, so with no triangle too many; the kernel's own volume is off by some faces that curve
+    lost = sum(beam.blank.volume - _mesh_volume(beam) for beam in (main, cross))
     assert lost == pytest.approx(60 * 60 * 120 / math.sin(math.radians(angle)), rel=0.005)
-
-    # what fills the faces on the page has the size of the beam: no triangle too many
-    for beam in (main, cross):
-        assert _mesh_volume(beam) == pytest.approx(beam.geometry.volume, abs=500)
 
     joint = preview.joint
     section, across, _ = joint._lap_section(main, cross, joint.cross_beam_ref_side_index)

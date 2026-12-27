@@ -167,11 +167,18 @@ def multi_step_lap():
     return design
 
 
-def rotational_lap():
+def rotational_lap(chevron=False):
     """Anja's lap (compas_timber's XRotationalLapJoint) with straight walls: main_beam turns into cross_beam about a line beside
     it, under a hook that then holds it down. What main_beam's bottom edge passes through is cut from cross_beam; main_beam
-    keeps only what fits in there."""
-    design = _design("RotationalLapJoint", "main_beam turns into cross_beam and is held there by a hook. After Anja's rotational lap.", "X")
+    keeps only what fits in there.
+
+    As a `chevron`, its walls lean by the flank of a dovetail cutter, to either side of the middle of cross_beam: the lap has
+    the outline of an arrow."""
+    if chevron:
+        design = _design("RotationalChevronJoint", "A rotational lap in the shape of an arrow, whose walls lean like a dovetail cutter. After Anja's rotational lap.", "X")
+        _parameter(design, "tool_angle", "15", "The flank of the dovetail cutter: how much the walls lean", "angle").update(min="0", max="30")
+    else:
+        design = _design("RotationalLapJoint", "main_beam turns into cross_beam and is held there by a hook. After Anja's rotational lap.", "X")
     _parameter(design, "rotation_radius", "(main_beam.side_width + (main_beam.side_width + cross_beam.side_width * abs(cos(angle))) / sin(angle)) / 2", "From the middle of main_beam to the line it turns about")
     _parameter(design, "floor_angle", "15", "How much the floor slopes, away from that line", "angle").update(min="0", max="30")
     _parameter(design, "floor_depth", "(main_beam.side_depth + cross_beam.side_depth) / 4", "How deep the floor lies in the middle")
@@ -180,20 +187,44 @@ def rotational_lap():
         ("rise", "tan(floor_angle)", "How much the floor rises per mm"),
         ("near_y", "half * rise - floor_depth", "The floor's end under the hook"),
         ("far_p", "(rotation_radius + floor_depth * rise) / (1 + rise ** 2)", "For the floor's other end"),
-        ("far_q", "(rotation_radius ** 2 + floor_depth ** 2 - (rotation_radius + half) ** 2) / (1 + rise ** 2)", "For the floor's other end"),
+        # an arrow's outer wall touches that edge in one point, and the geometry kernel can't cut there: just past it
+        ("reach", "rotation_radius + half + 0.1" if chevron else "rotation_radius + half", "From that line to main_beam's far edge"),
+        ("far_q", "(rotation_radius ** 2 + floor_depth ** 2 - reach ** 2) / (1 + rise ** 2)", "For the floor's other end"),
         ("far_x", "far_p - sqrt(max(0, far_p ** 2 - far_q))", "The floor's other end: from there it swings up to main_beam's top edge"),
         ("far_y", "far_x * rise - floor_depth", "The floor's other end, how deep"),
-        ("reach", "rotation_radius + half", "From that line to main_beam's far edge"),
         ("near_up", "rise + (floor_depth - rotation_radius * rise) / reach", "At a slant: how the floor's end under the hook rises"),
     ):
         _parameter(design, name, expression, description, "number")["exposed"] = False
-    far = "(far_x, far_y, (rotation_radius - far_x) / reach, -far_y / reach)"
-    near, centre = "(half, near_y, 1, near_up)", "(rotation_radius, 0)"
-    _step(design, "contour", "Way in", beam="cross_beam", side="front", depth="cross_beam.side_width", swept=f"{far}, {near}, {centre}")
-    _step(design, "room", "Floor", beam="main_beam", other="cross_beam", side="ref", floor=f"{far}, {near}")
-    _step(design, "surface", "Hook wall", beam="main_beam", side="opp", swept=f"{near}, {centre}")
-    _step(design, "surface", "Outer wall", beam="main_beam", side="ref", swept=f"{far}, {centre}")
+    far = far_wall = "far_x, far_y, (rotation_radius - far_x) / reach, -far_y / reach"
+    near = near_wall = "half, near_y, 1, near_up"
+    if chevron:
+        at_radius = "far_p - sqrt(max(0, far_p ** 2 - (rotation_radius ** 2 + floor_depth ** 2 - ({}) ** 2) / (1 + rise ** 2)))"
+        for name, expression, description in (
+            ("lean", "tan(tool_angle) * cross_beam.side_width / 2", "How far the walls lean from the middle of cross_beam to its sides"),
+            ("near_x", at_radius.format("sqrt((rotation_radius - half) ** 2 + near_y ** 2) + lean"), "The floor's end under the hook, in the middle of cross_beam"),
+            ("near_out", "(half - near_x) / (cross_beam.side_width / 2)", "How it moves for each mm away from the middle"),
+            ("far_out", f"({at_radius.format('reach - lean')} - far_x) / (cross_beam.side_width / 2)", "How the floor's other end moves for each mm away from the middle"),
+        ):
+            _parameter(design, name, expression, description, "number")["exposed"] = False
+        near = "near_x, near_x * rise - floor_depth, 1, near_up"
+        far_wall, near_wall = f"{far}, far_out, far_out * rise", f"{near}, near_out, near_out * rise"
+    centre = "(rotation_radius, 0)"
+    # an arrow has a front and a back half
+    halves = ((", front", "front"), (", back", "back")) if chevron else (("", ""),)
+    depth = "cross_beam.side_width / 2" if chevron else "cross_beam.side_width"
+    for label, half in halves:
+        _step(design, "contour", f"Way in{label}", beam="cross_beam", side=half or "front", depth=depth, swept=f"({far_wall}), ({near_wall}), {centre}")
+    _step(design, "room", "Floor", beam="main_beam", other="cross_beam", side="ref", floor=f"({far}), ({near})")
+    for label, half in halves:
+        _step(design, "surface", f"Hook wall{label}", beam="main_beam", side="opp", swept=f"({near_wall}), {centre}", half=half)
+    for label, half in halves:
+        _step(design, "surface", f"Outer wall{label}", beam="main_beam", side="ref", swept=f"({far_wall}), {centre}", half=half)
     return design
+
+
+def rotational_chevron():
+    """The rotational lap with walls for a dovetail cutter."""
+    return rotational_lap(chevron=True)
 
 
 #: key -> (label, what it is, the function making its design)
@@ -207,6 +238,7 @@ TEMPLATES = {
     "l_miter": ("L miter", "Two ends meet, both cut on the halfway plane", l_miter),
     "multi_step_lap": ("Multi-step lap", "Two beams cross at a slant, lapped with walls in steps", multi_step_lap),
     "rotational_lap": ("Rotational lap", "main_beam turns into cross_beam, under a hook that holds it (Anja's)", rotational_lap),
+    "rotational_chevron": ("Rotational chevron", "The rotational lap as an arrow, its walls leaning like a dovetail cutter (Anja's)", rotational_chevron),
     "x_half_lap": ("X half lap", "Two beams cross, each lapped half deep", x_half_lap),
 }
 

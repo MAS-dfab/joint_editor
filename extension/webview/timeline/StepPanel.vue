@@ -183,7 +183,7 @@ const sections = computed(() => {
   }
   // another way to draw the step: only where a joint uses it, and then without what it stands in for
   const unused = fields.filter((field) => field.instead_of.length && value(field)).flatMap((field) => field.instead_of);
-  fields = fields.filter((field) => !unused.includes(field.key) && (!field.instead_of.length || value(field)));
+  fields = fields.filter((field) => !unused.includes(field.key) && (!field.instead_of.length || value(field)) && (!field.only_with || step.value?.fields[field.only_with]));
   if (kind.value?.parts.length) {
     fields = fields.filter((field) => field.type !== "role"); // each of its two nodes says its beam
   }

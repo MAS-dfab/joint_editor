@@ -76,7 +76,7 @@ class Field(NamedTuple):
     - ``expression``, ``bool``, ``choice`` (one of `options`).
 
     A field with `instead_of` is another way to draw the step, for the few joints that need it: the page shows it only
-    where a joint uses it, and then not the fields it stands in for.
+    where a joint uses it, and then not the fields it stands in for. One `only_with` another is shown where that one is.
     """
 
     key: str
@@ -89,6 +89,7 @@ class Field(NamedTuple):
     options: tuple = ()
     count: int = 3
     instead_of: tuple = ()
+    only_with: str = ""
 
 
 #: The types of field that name geometry
@@ -534,6 +535,16 @@ STEP_KINDS = {
                 count=2,
                 help="Another surface: the arc of a point turned about another one until it is out of the other beam. (x, y) of the point, then of the one it turns about. x goes along the other beam from the crossing, to the right as you look along this one; y goes up out of its side where this beam comes in. Two more numbers say how much x and y change for each mm main_beam moves along x on its way across, on beams at a slant; without them it moves along.",
                 instead_of=("length", "depth", "depth_ends", "twist", "along"),
+            ),
+            Field(
+                "half",
+                "Half",
+                "choice",
+                "",
+                section="More",
+                options=(("", "The whole width"), ("front", "The front half"), ("back", "The back half")),
+                help="Which half of the other beam's width a swept surface is as wide as",
+                only_with="swept",
             ),
             Field("twist", "Twist", "expression", "0", section="More", unit="mm", help="How much deeper one edge of the beam is than the other in the middle"),
             Field("along", "Move along the beam", "expression", "0", section="More", unit="mm"),

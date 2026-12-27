@@ -48,7 +48,23 @@ def load_class(generated):
     linecache.cache[FILENAME] = (len(generated.source), None, lines, FILENAME)  # tracebacks show the lines
     namespace = {"__name__": "joint_editor.timeline.preview"}
     exec(compile(generated.source, FILENAME, "exec"), namespace)
+    for name in [name for name in namespace if name.startswith("beam_ref_side_incidence")]:
+        namespace[name] = _remembering(namespace[name])
     return namespace[generated.class_name]
+
+
+def _remembering(incidence):
+    """compas_timber's `incidence`, worked out once for each two beams: a joint asks for its reference sides thousands of
+    times, and what it does to its beams doesn't turn them."""
+    known = {}
+
+    def remembered(beam, other, **options):
+        key = (id(beam), tuple(other) if isinstance(other, Vector) else id(other), *options.items())
+        if key not in known:
+            known[key] = incidence(beam, other, **options)
+        return known[key]
+
+    return remembered
 
 
 def make_beams(design) -> list:
