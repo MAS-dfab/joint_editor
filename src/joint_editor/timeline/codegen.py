@@ -1105,6 +1105,45 @@ class _Generator:
         w.call("mortise = ", "DovetailMortise.from_frame_and_beam", args, level)
         w(f"self._add_feature({into}, mortise)", level)
 
+    def lengthen_step_joint(self, values, fields, level):
+        self.write_lengthening(f"self.{values['beam']}", self.plane(f"{values['into']}.opp"), level)
+
+    def write_step_joint(self, values, fields, level):
+        self.imports.add("from compas_timber.connections.utilities import beam_ref_side_incidence_with_vector")
+        self.imports.add("from compas_timber.fabrication import StepJoint")
+        self.imports.add("from compas_timber.fabrication import StepJointNotch")
+        w = self.write
+        beam, into = f"self.{values['beam']}", f"self.{values['into']}"
+        shape = values.get("shape", "step")
+        depth = self.expression(fields["depth"])
+        step = "0.0" if shape in ("heel", "tapered") else depth
+        heel = {"step": "0.0", "double": self.expression(fields["heel_depth"])}.get(shape, depth)
+        depths = [f"step_depth={step}", f"heel_depth={heel}"] + (["tapered_heel=True"] if shape == "tapered" else [])
+        w(f"face = {self.frame(values['into'], 'ref')}", level)
+        w(f"slant = abs({into}.centerline.direction.dot({beam}.centerline.direction))", level)
+        w(f"if slant < 0.01 or abs({into}.centerline.direction.cross({beam}.centerline.direction).unitized().dot(face.normal)) > 0.01:", level)
+        w('raise ValueError("A step needs a beam that leans along the other one: try it on beams at 60° or 45°")', level + 1)
+        w("# the side of the beam that leans over the other one", level)
+        w(f"incidence = beam_ref_side_incidence_with_vector({beam}, face.normal, ignore_ends=True)", level)
+        w("side_index = max(incidence, key=incidence.get)", level)
+        w(f"width, height = {beam}.get_dimensions_relative_to_side(side_index)", level)
+        w.call("step = ", "StepJoint.from_plane_and_beam", ["face", beam, *depths, "ref_side_index=side_index"], level)
+        args = [
+            f"{beam}.ref_sides[side_index]",
+            into,
+            "notch_width=width",
+            *depths,
+            "strut_height=height",
+            f"ref_side_index={self.index(values['into'])}",
+        ]
+        w.call("notch = ", "StepJointNotch.from_plane_and_beam", args, level)
+        tenon = fields["tenon"]
+        if tenon.literal != 0:
+            w(f"step.add_tenon(width / 4, {self.expression(tenon)})", level)
+            w(f"notch.add_mortise(width / 4, {self.expression(tenon)})", level)
+        w(f"self._add_feature({beam}, step)", level)
+        w(f"self._add_feature({into}, notch)", level)
+
     def write_cut(self, values, fields, level):
         self.imports.add("from compas_timber.fabrication import JackRafterCutProxy")
         beam = f"self.{values['beam']}"

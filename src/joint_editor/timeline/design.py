@@ -199,6 +199,7 @@ def _values_between(kind, design, steps, a, b):
         "point_anchor": {"point": JOINT},
         "tenon": {"beam": a, "into": b, "plane": f"{b}.ref", "length": f"{b}.side_depth / 2", "width": f"{a}.side_width / 3", "height": f"{a}.side_depth / 2"},
         "dovetail": {"beam": a, "into": b, "plane": f"{b}.ref", "length": f"{a}.width", "width": f"{a}.width / 3", "height": f"{b}.side_depth / 3"},
+        "step_joint": {"beam": a, "into": b, "depth": f"{b}.side_depth / 4", "heel_depth": f"{b}.side_depth / 4"},
     }
     # A slot's plane has to look the right way for Slot.from_plane_and_beam: for the first beam that is the far side.
     if a == design["roles"][0]:
@@ -518,6 +519,8 @@ def _check_kind(kind, values):
         raise ExpressionError("The tenon and the mortise go on two different beams")
     elif kind in ("dovetail", "step_joint", "ridge_lap") and values.get("beam") == values.get("into"):
         raise ExpressionError("Choose two different beams")
+    if kind == "step_joint" and values.get("shape") == "double" and str(values.get("tenon", "0")).strip() != "0":
+        raise ExpressionError("A small tenon goes with one step or one heel, not with both")
 
 
 def reference_type(value, outputs):

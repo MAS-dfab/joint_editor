@@ -141,9 +141,9 @@ const search = ref<HTMLInputElement | null>(null);
 
 /** Not offered where beams meet like this: where they cross there is no end to work on; a corner has no side for the other beam to go into. */
 const LEFT: Record<string, string[]> = {
-  L: ["dovetail"],
+  L: ["dovetail", "step_joint"],
   T: [],
-  X: ["slot", "tenon", "extend", "cut", "double_cut", "dovetail"],
+  X: ["slot", "tenon", "extend", "cut", "double_cut", "dovetail", "step_joint"],
 };
 const left = computed(() => LEFT[state.value?.design.topology ?? ""] ?? []);
 

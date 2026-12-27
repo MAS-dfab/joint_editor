@@ -385,6 +385,26 @@ STEP_KINDS = {
             Field("side", "Slides in from", "side", "front", section="More"),
         ],
     },
+    "step_joint": {
+        "label": "Step & notch",
+        "category": "processing",
+        "help": "A step on the end of a beam that meets the other at a slant, and the notch it pushes against in the other beam.",
+        "fields": [
+            Field("beam", "Step on", "role", section="Apply on"),
+            Field("into", "Notch in", "role", section="Apply on"),
+            Field(
+                "shape",
+                "Pushes at",
+                "choice",
+                "step",
+                section="Size",
+                options=(("step", "The front (step)"), ("heel", "The back (heel)"), ("tapered", "The back, tapered"), ("double", "Both")),
+            ),
+            Field("depth", "Depth", "expression", section="Size", unit="mm", help="How deep the notch is"),
+            Field("heel_depth", "Heel depth", "expression", section="More", unit="mm", help="Only where it pushes at both: how deep the heel is"),
+            Field("tenon", "Small tenon", "expression", "0", section="More", unit="mm", help="How far a small tenon stands out, against slipping sideways; 0 for none"),
+        ],
+    },
     "face_anchor": {
         "label": "Face anchor",
         "category": "fasteners",
@@ -433,10 +453,12 @@ FEATURE_KINDS = tuple(kind for kind, spec in STEP_KINDS.items() if spec["categor
 LENGTHENING_KINDS = (
     "double_cut",
     "dovetail",
+    "step_joint",
 )
 #: Processings shaping an end that meets the other beam, in both: where beams make a T there is one way round
 PAIR_KINDS = (
     "dovetail",
+    "step_joint",
 )
 
 
