@@ -665,3 +665,16 @@ details.jd-section > summary {
 .jd-theme input[type="radio"] {
   accent-color: #333333;
 }
+
+/* Under the parameters: links like the others. */
+.jd-panel .jd-actions {
+  gap: 14px;
+}
+
+.jd-panel .jd-actions button.jd-slash {
+  gap: 0;
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--mas-link);
+}
