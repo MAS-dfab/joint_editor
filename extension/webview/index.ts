@@ -9,6 +9,7 @@ import { createViewer as createCompasViewer, definePlugin } from "@compas-dev/co
 
 import { arrange } from "./arrange";
 import { labels } from "./labels";
+import { look } from "./look";
 import { section } from "./section";
 import { timeline } from "./timeline";
 
@@ -25,7 +26,7 @@ const capture = definePlugin({
 });
 
 export function createViewer(container: HTMLElement, options: CompasViewerOptions = {}): CompasViewer {
-  return createCompasViewer(container, { ...options, plugins: [arrange, section, labels, timeline, capture, ...(options.plugins ?? [])] });
+  return createCompasViewer(container, { ...options, plugins: [arrange, section, labels, look, timeline, capture, ...(options.plugins ?? [])] });
 }
 
 /** The current view as a PNG, base64-encoded: an agent's `snapshot()` (ADR-0018). */
