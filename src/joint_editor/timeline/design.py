@@ -203,6 +203,7 @@ def _values_between(kind, design, steps, a, b):
         "birdsmouth": {"beam": b, "depth": f"{b}.side_depth / 3", "lean_a": f"90 - {point}", "lean_b": f"90 - {point}"},
         "ridge_lap": {"beam": a, "into": b},
         "scarf": {"beam": a, "length": f"{a}.side_depth * 3", "depth": f"{a}.side_depth / 4", "depth_far": f"{a}.side_depth / 4"},
+        "contour": {"beam": b, "length": f"{a}.side_depth", "width": f"{b}.side_width / 2", "depth": f"{b}.side_depth / 3"},
     }
     # A slot's plane has to look the right way for Slot.from_plane_and_beam: for the first beam that is the far side.
     if a == design["roles"][0]:

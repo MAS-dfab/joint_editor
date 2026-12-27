@@ -1212,6 +1212,26 @@ class _Generator:
         w.call("feature = ", "SimpleScarf.from_beam_and_side", args, level)
         w(f"self._add_feature({beam}, feature)", level)
 
+    def write_contour(self, values, fields, level):
+        self.imports.add("import math")
+        self.imports.add("from compas.geometry import Polyline")
+        self.imports.add("from compas_timber.fabrication import FreeContour")
+        w = self.write
+        beam = f"self.{values['beam']}"
+        self.write_side_centre(values, fields, level)
+        w(f"corners = max(3, round({self.expression(fields['corners'])}))", level)
+        w(f"length, width = {self.expression(fields['length'])}, {self.expression(fields['width'])}", level)
+        w("outline = []", level)
+        w("for number in range(corners):", level)
+        w("angle = 2 * math.pi * (number + 0.5) / corners", level + 1)
+        w("outline.append(centre + side.xaxis * (length / 2 * math.cos(angle)) + side.yaxis * (width / 2 * math.sin(angle)))", level + 1)
+        w("outline = Polyline([*outline, outline[0]])", level)
+        if fields["turn"].literal != 0:
+            w(f"outline.rotate(math.radians({self.expression(fields['turn'])}), side.normal, centre)", level)
+        args = ["outline", beam, f"depth={self.expression(fields['depth'])}", "interior=True", f"ref_side_index={self.index(values['beam'], values['side'])}"]
+        w.call("feature = ", "FreeContour.from_polyline_and_element", args, level)
+        w(f"self._add_feature({beam}, feature)", level)
+
     def write_cut(self, values, fields, level):
         self.imports.add("from compas_timber.fabrication import JackRafterCutProxy")
         beam = f"self.{values['beam']}"

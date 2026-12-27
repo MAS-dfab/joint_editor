@@ -373,6 +373,7 @@ VALUES = {
     "NotchWidth": "How wide the notch is.",
     "RefPosition": "The edge its slope is measured from.",
     "Thickness": "How thick it is.",
+    "Corners": "How many corners its outline has.",
     "UseFlankAngle": "Whether its sides slope.",
     "LimitationTop": "Whether it ends before the upper edge.",
     "WidthCounterPartLimited": "Whether it is only as wide as the other beam.",

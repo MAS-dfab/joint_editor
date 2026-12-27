@@ -250,7 +250,7 @@ class _Scene:
             kind = display.feature_kind(feature)
             shown = [
                 [name, _machine_value(value), explain(kind, name)]
-                for name, value in values.items()
+                for name, value in _in_numbers(values)
                 if name != "MachiningLimits"
             ]
             row = {"beam": beam.name, "kind": kind, "label": PROCESSINGS.get(kind, kind), "values": shown}
@@ -456,6 +456,19 @@ def _formatted(value: Any) -> str:
     if isinstance(value, bool):
         return "Yes" if value else "No"
     return f"{value:.6g}" if isinstance(value, float) else str(value)
+
+
+def _in_numbers(values: dict[str, Any]) -> list[tuple[str, Any]]:
+    """A processing's values; an outline or a surface, which is one value in BTLx, by the numbers it is made of."""
+    shown = []
+    for name, value in values.items():
+        if hasattr(value, "polyline"):
+            shown += [("Corners", len(value.polyline) - 1), ("Depth", value.depth)]
+        elif hasattr(value, "count_u"):
+            shown.append(("ControlPoints", f"{value.count_u} x {value.count_v}"))
+        else:
+            shown.append((name, value))
+    return shown
 
 
 def _machine_value(value: Any) -> str:

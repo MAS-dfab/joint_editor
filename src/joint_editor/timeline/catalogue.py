@@ -444,6 +444,22 @@ STEP_KINDS = {
             Field("hole", "Hole diameter", "expression", "16", section="More", unit="mm"),
         ],
     },
+    "contour": {
+        "label": "Free contour",
+        "category": "processing",
+        "help": "A recess with any outline, milled into a beam's side. The outline here has as many corners as you want.",
+        "fields": [
+            Field("beam", "Apply on", "role", section="Apply on"),
+            Field("side", "Into side", "side", "ref", section="Apply on"),
+            Field("length", "Length", "expression", section="Size", unit="mm", help="Along the beam"),
+            Field("width", "Width", "expression", section="Size", unit="mm", help="Across the beam"),
+            Field("depth", "Depth", "expression", section="Size", unit="mm"),
+            Field("corners", "Corners", "expression", "6", section="Size", help="3 or more; many make it round"),
+            Field("turn", "Turned", "expression", "0", section="More", unit="°"),
+            Field("along", "Move along the beam", "expression", "0", section="More", unit="mm"),
+            Field("across", "Move across the beam", "expression", "0", section="More", unit="mm"),
+        ],
+    },
     "face_anchor": {
         "label": "Face anchor",
         "category": "fasteners",
