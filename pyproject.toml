@@ -6,7 +6,7 @@ readme = "CONTEXT.md"
 requires-python = ">=3.10"
 dependencies = [
     "compas>=2.15.1",
-    # Our own: the branch miniproject27 of the fork of MAS-dfab, at the commit in uv.lock (MAS.md).
+    # Our own: the branch miniproject27 of the fork of MAS-dfab, at the commit in uv.lock.
     "compas_timber==3.0.2+mas1",
     "compas_brep[occ]>=0.4.2",
     # compas_pb is not imported here - it is the wire format between

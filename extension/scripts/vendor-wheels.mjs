@@ -69,7 +69,7 @@ if (exported.status !== 0) {
   console.error("\nexporting requirements from uv.lock failed.");
   process.exit(exported.status ?? 1);
 }
-// Our own compas_timber is a commit in git, not on an index (MAS.md). It is built here and travels as a
+// Our own compas_timber is a commit in git, not on an index. It is built here and travels as a
 // wheel like the two above, so that who installs the extension doesn't need git.
 const own = /^compas-timber @ git\+\S+@[0-9a-f]{40}$/m.exec(exported.stdout)?.[0];
 if (!own) {
