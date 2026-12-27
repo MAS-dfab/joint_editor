@@ -149,7 +149,7 @@ export class ViewerPanel implements vscode.Disposable {
     }
     const media = vscode.Uri.joinPath(this.extensionUri, "media");
     const panel = vscode.window.createWebviewPanel(
-      "jointEditorMas.viewport",
+      "jointEditor.viewport",
       "Joint Editor",
       { viewColumn: beside ? vscode.ViewColumn.Beside : vscode.ViewColumn.Active, preserveFocus: true },
       { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [media] },
@@ -195,7 +195,7 @@ export class ViewerPanel implements vscode.Disposable {
    * kept: the page asks for it when it opens.
    */
   showTimeline(state: unknown): void {
-    const expertMode = vscode.workspace.getConfiguration("jointEditorMas").get<boolean>("expertMode", false);
+    const expertMode = vscode.workspace.getConfiguration("jointEditor").get<boolean>("expertMode", false);
     this.last = state;
     this.post({ type: "timeline", state, expertMode, file: this.file() });
   }

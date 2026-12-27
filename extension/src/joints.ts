@@ -36,7 +36,7 @@ interface Editor {
   changed(): void;
 }
 
-const LAST = "jointEditorMas.last";
+const LAST = "jointEditor.last";
 const FIRST = "TTenonMortiseJoint";
 const TOPOLOGIES = ["L", "T", "X"];
 

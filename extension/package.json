@@ -1,9 +1,9 @@
 {
-  "name": "joint-editor-mas",
-  "displayName": "Joint Editor MAS",
-  "description": "Look at timber joints, start from one, and make your own. A fork of Gramazio Kohler Research's joint_editor for the MAS DFAB.",
-  "version": "0.1.0",
-  "publisher": "mas-dfab",
+  "name": "joint-editor",
+  "displayName": "Joint Editor",
+  "description": "Live loop for developing compas_timber joints: edit a Joint Module, see the resulting beam geometry update as you type.",
+  "version": "0.2.2",
+  "publisher": "gramaziokohler",
   "private": true,
   "license": "MIT",
   "repository": {
@@ -27,79 +27,79 @@
   "contributes": {
     "commands": [
       {
-        "command": "jointEditorMas.open",
+        "command": "jointEditor.open",
         "title": "Open",
-        "category": "Joint Editor MAS"
+        "category": "Joint Editor"
       },
       {
-        "command": "jointEditorMas.newJoint",
+        "command": "jointEditor.newJoint",
         "title": "New Joint from Starter",
-        "category": "Joint Editor MAS"
+        "category": "Joint Editor"
       },
       {
-        "command": "jointEditorMas.newTimelineJoint",
+        "command": "jointEditor.newTimelineJoint",
         "title": "New Joint from Catalogue",
-        "category": "Joint Editor MAS"
+        "category": "Joint Editor"
       },
       {
-        "command": "jointEditorMas.openViewport",
+        "command": "jointEditor.openViewport",
         "title": "Open Viewport",
-        "category": "Joint Editor MAS"
+        "category": "Joint Editor"
       },
       {
-        "command": "jointEditorMas.showLog",
+        "command": "jointEditor.showLog",
         "title": "Show Log",
-        "category": "Joint Editor MAS"
+        "category": "Joint Editor"
       },
       {
-        "command": "jointEditorMas.installEnvironment",
+        "command": "jointEditor.installEnvironment",
         "title": "Install Python Environment",
-        "category": "Joint Editor MAS"
+        "category": "Joint Editor"
       },
       {
-        "command": "jointEditorMas.rebuildEnvironment",
+        "command": "jointEditor.rebuildEnvironment",
         "title": "Rebuild Python Environment",
-        "category": "Joint Editor MAS"
+        "category": "Joint Editor"
       },
       {
-        "command": "jointEditorMas.copyMcpUrl",
+        "command": "jointEditor.copyMcpUrl",
         "title": "Copy MCP Server URL",
-        "category": "Joint Editor MAS"
+        "category": "Joint Editor"
       }
     ],
     "configuration": {
-      "title": "Joint Editor MAS",
+      "title": "Joint Editor",
       "properties": {
-        "jointEditorMas.mcpPort": {
+        "jointEditor.mcpPort": {
           "type": "number",
-          "default": 7458,
+          "default": 7457,
           "minimum": 0,
           "scope": "window",
           "description": "Port of the MCP server agents use (ADR-0018), on 127.0.0.1 at /mcp. Fixed so a .mcp.json can name it; 0 lets the OS pick. If another window holds it, the OS picks."
         },
-        "jointEditorMas.debounceMs": {
+        "jointEditor.debounceMs": {
           "type": "number",
           "default": 300,
           "minimum": 0,
           "description": "Idle debounce, in milliseconds, between the last edit to a Joint Module's buffer and the next Run."
         },
-        "jointEditorMas.ghostFuseSeconds": {
+        "jointEditor.ghostFuseSeconds": {
           "type": "number",
           "default": 1,
           "minimum": 0,
           "description": "How long a Run must fail continuously, in seconds, before the viewport ghosts the last geometry it showed. A failure that clears within this window never dims anything."
         },
-        "jointEditorMas.fixtureSuffix": {
+        "jointEditor.fixtureSuffix": {
           "type": "string",
           "default": ".fixture.json",
           "description": "Filename suffix identifying a Joint Module's paired Fixture, e.g. \"my_joint.py\" + \"my_joint.fixture.json\"."
         },
-        "jointEditorMas.expertMode": {
+        "jointEditor.expertMode": {
           "type": "boolean",
           "default": false,
           "description": "Show the No-code / Expert switch under the viewport, to work on a timeline joint's code. Off, only No-code is offered; a joint edited by hand can still be brought back to No-code."
         },
-        "jointEditorMas.viewportLocation": {
+        "jointEditor.viewportLocation": {
           "type": "string",
           "enum": [
             "editor",
@@ -113,7 +113,7 @@
           "description": "Whether the viewport opens on its own after the first Run.",
           "scope": "resource"
         },
-        "jointEditorMas.environment": {
+        "jointEditor.environment": {
           "type": "string",
           "enum": [
             "managed",
@@ -122,18 +122,18 @@
           "default": "managed",
           "enumDescriptions": [
             "Joint Editor's own environment, with a pinned compas_timber. Built on first use, or ahead of it with 'Joint Editor: Install Python Environment'.",
-            "An interpreter of yours - `jointEditorMas.pythonPath`, or the one selected in VS Code - typically with an editable compas_timber. It must have joint_editor installed; Joint Editor never installs into it."
+            "An interpreter of yours - `jointEditor.pythonPath`, or the one selected in VS Code - typically with an editable compas_timber. It must have joint_editor installed; Joint Editor never installs into it."
           ],
           "markdownDescription": "Which Python environment Joint Modules run in, and so which `compas_timber` they run against. The status bar always shows which one that is.",
           "scope": "resource"
         },
-        "jointEditorMas.pythonPath": {
+        "jointEditor.pythonPath": {
           "type": "string",
           "default": "",
-          "markdownDescription": "With `#jointEditorMas.environment#` set to `custom`: the interpreter to run Joint Modules in, overriding the one selected in VS Code. Supports `${workspaceFolder}`. Ignored in the managed environment.",
+          "markdownDescription": "With `#jointEditor.environment#` set to `custom`: the interpreter to run Joint Modules in, overriding the one selected in VS Code. Supports `${workspaceFolder}`. Ignored in the managed environment.",
           "scope": "resource"
         },
-        "jointEditorMas.extraPaths": {
+        "jointEditor.extraPaths": {
           "type": "array",
           "items": {
             "type": "string"
@@ -142,13 +142,13 @@
           "markdownDescription": "Folders put on `PYTHONPATH` for Joint Modules, ahead of the environment's packages - for a library of your own that the module imports, like a workshop's `src` folder. Supports `${workspaceFolder}`. Applies to both environments.",
           "scope": "resource"
         },
-        "jointEditorMas.logFile": {
+        "jointEditor.logFile": {
           "type": "string",
           "default": "",
           "markdownDescription": "Append the extension's and the bridge's log lines to this file, as well as to the \"Joint Editor\" output channel - so they can be tailed, grepped, or attached to a bug report. Supports `${workspaceFolder}`. Leave empty for the output channel only. The `JOINT_EDITOR_LOG_FILE` environment variable overrides this, which is how the F5 debug launch gets a log file without any configuration.",
           "scope": "resource"
         },
-        "jointEditorMas.captureExtensionHostConsole": {
+        "jointEditor.captureExtensionHostConsole": {
           "type": "boolean",
           "default": false,
           "markdownDescription": "Also log everything the whole extension host writes to its console - other extensions' output and VS Code's own, tagged `[exthost]`. This is what an F5 session's Debug Console shows, which nothing otherwise records alongside this extension's own lines. Off by default because it replaces the global `console` object that every extension in the window shares; it always calls through to the original, so the Debug Console is unaffected. The `JOINT_EDITOR_CAPTURE_CONSOLE` environment variable overrides this, which is how the F5 debug launch turns it on.",
@@ -164,7 +164,7 @@
     ],
     "mcpServerDefinitionProviders": [
       {
-        "id": "jointEditorMas.mcp",
+        "id": "jointEditor.mcp",
         "label": "Joint Editor"
       }
     ]

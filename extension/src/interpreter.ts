@@ -130,7 +130,7 @@ function onThisPlatform(pythonPath: string): string {
 }
 
 export function runEnvironment(resource: vscode.Uri): Promise<RunEnvironment> {
-  const config = vscode.workspace.getConfiguration("jointEditorMas", resource);
+  const config = vscode.workspace.getConfiguration("jointEditor", resource);
   if (config.get<string>("environment", "managed") !== "custom") {
     return Promise.resolve({ kind: "managed" });
   }

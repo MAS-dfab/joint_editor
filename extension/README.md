@@ -1,4 +1,4 @@
-# Joint Editor MAS
+# Joint Editor
 
 Look at timber joints, start from one, and make your own. A fork of Chen Kasirer's
 [Joint Editor](https://github.com/gramaziokohler/joint_editor) (MIT), for the MAS DFAB at ETH Zurich.
@@ -21,4 +21,4 @@ What you make is a Python file with a class that compas_timber can use like its 
 
 Its steps are kept in the `.fixture.json` file beside it, so keep the two together.
 
-If Chen's Joint Editor is installed as well, disable one of the two: both open for the same files.
+It has the same name as Chen's Joint Editor, so installing one replaces the other.

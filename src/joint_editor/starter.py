@@ -75,7 +75,7 @@ def fixture_path_for(module_path: Path, fixture_suffix: str = DEFAULT_FIXTURE_SU
     module_path
         Path to the Joint Module.
     fixture_suffix
-        What replaces `.py`, as configured by `jointEditorMas.fixtureSuffix`.
+        What replaces `.py`, as configured by `jointEditor.fixtureSuffix`.
 
     Returns
     -------

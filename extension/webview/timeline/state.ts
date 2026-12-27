@@ -233,7 +233,7 @@ export const designer = reactive<{
   picking: Picking | null;
   /** Why the last action was not done, in words */
   notice: string | null;
-  /** The `jointEditorMas.expertMode` setting: whether the No-code / Expert switch is offered */
+  /** The `jointEditor.expertMode` setting: whether the No-code / Expert switch is offered */
   expertMode: boolean;
   file: OpenFile;
 }>({ bridge: null, state: null, version: 0, picking: null, notice: null, expertMode: false, file: { looking: false, path: null, mine: [] } });

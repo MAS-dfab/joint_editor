@@ -11,8 +11,9 @@ still describe how the engine works. What is different here:
   page. Trials, analysis, sections, conditions, rolling back and a third beam are hidden, not removed
   (`extension/webview/timeline/mas.css`).
 - **Our own compas_timber**, `3.0.2+mas1`, in `wheels/`: Anja Kunic's branch without her two joints, which are
-  examples here. It is made in the repository `compas_timber_mas`.
-- **Its own name in VS Code**, `jointEditorMas`, and its own Python environment.
+  examples here. It is made from the branch `mas-joinery` of our fork of compas_timber.
+
+Names, settings and commands are Chen's, so installing this extension replaces his, and his changes merge easily.
 
 ## To build the extension
 
