@@ -4,7 +4,7 @@
       <span class="jd-swatch" :style="{ background: roleColor(processing.beam) }" />
       {{ processing.label }} on {{ processing.beam }}
     </span>
-    <p v-if="!processing.cuts" class="jd-note">It takes no wood here: the beam ends there already.</p>
+    <p v-if="!processing.cuts" class="jd-note">It takes no wood on these beams.</p>
     <dl>
       <template v-for="[name, value, help] in processing.values" :key="name">
         <dt>{{ name }}</dt>

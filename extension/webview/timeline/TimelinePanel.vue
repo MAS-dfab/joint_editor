@@ -138,6 +138,9 @@ const query = ref("");
 const pointed = ref<string | null>(null);
 const search = ref<HTMLInputElement | null>(null);
 
+/** Not offered: a double cut has no start that works on its own yet; where beams cross there is no end to work on. */
+const left = computed(() => ["double_cut", ...(state.value?.design.topology === "X" ? ["slot", "tenon", "extend", "cut"] : [])]);
+
 /** The kinds of step by category, as found by the search. */
 const catalogue = computed(() => {
   const vocabulary = state.value?.vocabulary;
@@ -151,7 +154,7 @@ const catalogue = computed(() => {
       help: category.help,
       kinds: vocabulary.order.stepKinds
         .map((kindKey) => ({ key: kindKey, ...vocabulary.stepKinds[kindKey] }))
-        .filter((kind) => kind.category === key)
+        .filter((kind) => kind.category === key && !left.value.includes(kind.key))
         .filter((kind) => words.every((word) => `${kind.label} ${kind.help} ${category.label}`.toLowerCase().includes(word))),
     };
   });

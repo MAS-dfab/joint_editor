@@ -197,6 +197,13 @@ def _values_between(kind, design, steps, a, b):
         "point_anchor": {"point": JOINT},
         "tenon": {"beam": a, "into": b, "plane": f"{b}.ref", "length": f"{b}.side_depth / 2", "width": f"{a}.side_width / 3", "height": f"{a}.side_depth / 2"},
     }
+    # A slot's plane has to look the right way for Slot.from_plane_and_beam: for the first beam that is the far side.
+    if a == design["roles"][0]:
+        starts["slot"]["plane"] = f"{a}.opp"
+    if design["topology"] == "X":
+        # The reference sides face each other here, so it is the front and back sides that close the other beam's width.
+        starts["lap"] = {"beam": b, "side": "ref", "plane": f"{a}.front" if b != design["roles"][0] else f"{a}.back", "width": f"{a}.side_width", "depth": depth if lengths else f"{b}.side_depth / 2"}
+        starts["pocket"].update(side_a=f"{a}.front", side_b=f"{a}.back", end_a=f"{b}.front", end_b=f"{b}.back")
     return starts.get(kind, {})
 
 

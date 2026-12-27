@@ -80,7 +80,7 @@ const state = computed(() => designer.state);
 
 const width = ref(window.innerWidth);
 const wide = computed(() => width.value >= WIDE);
-const tabs = computed(() => ["Joint", ...(designer.file.looking ? [] : ["Parameters"]), ...(wide.value ? [] : ["Step"])]);
+const tabs = computed(() => ["Joint", ...(designer.file.looking ? [] : ["Parameters"]), ...(wide.value ? [] : ["Processing"])]);
 const tab = ref("Joint");
 const folded = ref(window.innerWidth < NARROW);
 /** Why the code can't go back to no-code as it is, while that is being asked about. */
@@ -119,7 +119,7 @@ watch(
   () => state.value?.selected,
   (selected) => {
     if (!selected || wide.value) return;
-    tab.value = "Step";
+    tab.value = "Processing";
     folded.value = false;
   },
 );
@@ -127,12 +127,13 @@ watch(tabs, (now) => {
   if (!now.includes(tab.value)) tab.value = "Joint";
 });
 watch(wide, (now) => {
-  if (now && tab.value === "Step") tab.value = "Joint";
+  if (now && tab.value === "Processing") tab.value = "Joint";
 });
 watch(
   [() => bridge.value?.mode, () => bridge.value?.module],
   () => {
     refusal.value = null;
+    tab.value = "Joint";
   },
 );
 watch(

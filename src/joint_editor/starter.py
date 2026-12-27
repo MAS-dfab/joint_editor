@@ -64,7 +64,7 @@ def class_name_for(stem: str) -> str:
     A PascalCase class name ending in `Joint`.
     """
     name = "".join(part[:1].upper() + part[1:] for part in stem.split("_") if part)
-    return name if name.endswith("Joint") else f"{name}Joint"
+    return name if "Joint" in name else f"{name}Joint"
 
 
 def fixture_path_for(module_path: Path, fixture_suffix: str = DEFAULT_FIXTURE_SUFFIX) -> Path:

@@ -14,6 +14,7 @@ from joint_editor.run import run
 from joint_editor.starter import scaffold_like
 from joint_editor.starter import scaffold_timeline
 from joint_editor.stock import stock_fixture
+from joint_editor.stock import stock_fixtures
 from joint_editor.timeline.design import new_step
 from joint_editor.timeline.edits import EditError
 from joint_editor.timeline.edits import edited
@@ -155,3 +156,25 @@ def test_a_copy_takes_the_numbers_and_the_beams(tmp_path):
     assert (design["name"], design["base"]["joint"]) == ("MyStepJoint", "TStepJoint")
     assert "class MyStepJoint(TStepJoint)" in copied.read_text()
     assert [one.name for one in own_fixtures(its_fixture)] == [one.name for one in own_fixtures(fixture)]
+
+
+#: What the page offers where the beams meet like this (TimelinePanel.vue)
+OFFERED = {
+    "L": ("cut", "lap", "pocket", "slot", "drilling", "tenon"),
+    "T": ("cut", "lap", "pocket", "slot", "drilling", "tenon"),
+    "X": ("lap", "pocket", "drilling"),
+}
+
+
+@pytest.mark.parametrize(("topology", "kind"), [(t, k) for t, kinds in OFFERED.items() for k in kinds])
+def test_a_processing_takes_wood_as_soon_as_it_is_added(topology, kind):
+    for beam in (None, "main_beam", "cross_beam"):
+        if (kind, beam) == ("drilling", "main_beam") and topology != "X":
+            continue  # the bare beam ends where the axes meet: nothing to drill through yet
+        design, added = edited(template(f"scratch:{topology}"), "add_step", {"kind": kind, "beam": beam})
+        for named in stock_fixtures(f"TOPO_{topology}"):
+            state = view(design, named.fixture, added).state
+            assert state["status"][added] == "ok", (beam, named.name, state["errors"])
+            if (kind, beam, named.name) == ("lap", "main_beam", "Sloped 30\u00b0"):
+                continue  # compas_timber leaves the beam whole here, without an error
+            assert all(row["cuts"] for row in state["machining"]), (beam, named.name)
