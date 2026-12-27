@@ -1065,6 +1065,46 @@ class _Generator:
         w.call("mortise = ", "Mortise.from_frame_and_beam", args, level)
         w(f"self._add_feature({into}, mortise)", level)
 
+    def lengthen_dovetail(self, values, fields, level):
+        self.lengthen_into(self.plane(values["plane"]), f"self.{values['beam']}", fields["height"], level)
+
+    def write_dovetail(self, values, fields, level):
+        self.imports.add("from compas_timber.fabrication import DovetailMortise")
+        self.imports.add("from compas_timber.fabrication import DovetailTenon")
+        w = self.write
+        beam, into = f"self.{values['beam']}", f"self.{values['into']}"
+        args = [
+            self.plane(values["plane"]),
+            beam,
+            f"start_y={self.expression(fields['offset'])}",
+            "start_depth=0.0",
+            f"rotation={self.expression(fields['rotation'])}",
+            f"length={self.expression(fields['length'])}",
+            f"width={self.expression(fields['width'])}",
+            f"height={self.expression(fields['height'])}",
+            f"cone_angle={self.expression(fields['cone_angle'])}",
+            f"flank_angle={self.expression(fields['flank_angle'])}",
+            'shape="radius"',
+            f"shape_radius={self.expression(fields['radius'])}",
+            f"ref_side_index={self.index(values['beam'], values['side'])}",
+        ]
+        w.call("dovetail = ", "DovetailTenon.from_plane_and_beam", args, level)
+        w(f"self._add_feature({beam}, dovetail)", level)
+        args = [
+            f"dovetail.frame_from_params_and_beam({beam})",
+            into,
+            "length=dovetail.length",
+            "width=dovetail.width",
+            "depth=dovetail.height",
+            "cone_angle=dovetail.cone_angle",
+            "flank_angle=dovetail.flank_angle",
+            "shape=dovetail.shape",
+            "shape_radius=dovetail.shape_radius",
+            f"ref_side_index={self.index(values['into'])}",
+        ]
+        w.call("mortise = ", "DovetailMortise.from_frame_and_beam", args, level)
+        w(f"self._add_feature({into}, mortise)", level)
+
     def write_cut(self, values, fields, level):
         self.imports.add("from compas_timber.fabrication import JackRafterCutProxy")
         beam = f"self.{values['beam']}"

@@ -366,6 +366,25 @@ STEP_KINDS = {
             Field("shape", "Shape", "choice", "square", section="Options", options=(("square", "Square"), ("automatic", "Rounded, as milled"))),
         ],
     },
+    "dovetail": {
+        "label": "Dovetail & mortise",
+        "category": "processing",
+        "help": "A tenon that widens as it goes in, and the mortise it slides into from one side: it can't be pulled straight out.",
+        "fields": [
+            Field("beam", "Dovetail on", "role", section="Apply on"),
+            Field("into", "Mortise in", "role", section="Apply on"),
+            Field("plane", "Shoulder", "plane", section="Where", help="Where the dovetail starts: usually the other beam's side"),
+            Field("length", "Length", "expression", section="Size", unit="mm", help="How far it reaches down from the side it slides in from"),
+            Field("width", "Width", "expression", section="Size", unit="mm", help="At its narrow end"),
+            Field("height", "Goes in by", "expression", section="Size", unit="mm"),
+            Field("cone_angle", "Narrows by", "expression", "10", section="More", unit="°", help="How much it narrows along its length"),
+            Field("flank_angle", "Sides slope by", "expression", "15", section="More", unit="°", help="The angle of the dovetail cutter"),
+            Field("offset", "Offset across", "expression", "0", section="More", unit="mm"),
+            Field("rotation", "Rotation", "expression", "0", section="More", unit="°"),
+            Field("radius", "Corner radius", "expression", "10", section="More", unit="mm"),
+            Field("side", "Slides in from", "side", "front", section="More"),
+        ],
+    },
     "face_anchor": {
         "label": "Face anchor",
         "category": "fasteners",
@@ -413,9 +432,11 @@ FEATURE_KINDS = tuple(kind for kind, spec in STEP_KINDS.items() if spec["categor
 #: Processings that lengthen their beam as far as they need: there is a ``lengthen_<kind>`` in the codegen
 LENGTHENING_KINDS = (
     "double_cut",
+    "dovetail",
 )
 #: Processings shaping an end that meets the other beam, in both: where beams make a T there is one way round
 PAIR_KINDS = (
+    "dovetail",
 )
 
 
