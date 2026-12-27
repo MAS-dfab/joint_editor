@@ -1176,6 +1176,30 @@ class _Generator:
             if key in fields and fields[key].literal != 0:
                 w(f"centre = centre + side.{axis} * {_wrap(self.expression(fields[key]))}", level)
 
+    def lengthen_ridge_lap(self, values, fields, level):
+        beam, into = values["beam"], values["into"]
+        for one, other in ((beam, into), (into, beam)):
+            self.write_lengthening(f"self.{one}", self.plane(f"{other}.opp"), level)
+
+    def write_ridge_lap(self, values, fields, level):
+        self.imports.add("from compas_timber.connections.utilities import beam_ref_side_incidence_with_vector")
+        self.imports.add("from compas_timber.fabrication import FrenchRidgeLap")
+        w = self.write
+        beam, into = values["beam"], values["into"]
+        w(f"sizes = [sorted((beam.width, beam.height)) for beam in (self.{beam}, self.{into})]", level)
+        w("if any(abs(one - other) > 0.01 for one, other in zip(*sizes)):", level)
+        w('raise ValueError("A french ridge lap needs two beams of the same size")', level + 1)
+        self.imports.add("from compas_timber.connections.utilities import are_beams_aligned_with_cross_vector")
+        w(f"if not are_beams_aligned_with_cross_vector(self.{beam}, self.{into}):", level)
+        w('raise ValueError("A french ridge lap needs beams that lie flat in one plane: try it on beams at 90° or 60°")', level + 1)
+        w(f"up = self.{beam}.centerline.direction.cross(self.{into}.centerline.direction)", level)
+        pick = "max" if values.get("flip") else "min"
+        for one, other, up in ((beam, into, "up"), (into, beam, "-up")):  # one lap on top, one from below
+            w(f"incidence = beam_ref_side_incidence_with_vector(self.{one}, {up}, ignore_ends=True)", level)
+            args = [f"self.{one}", f"self.{other}", self.plane(f"{other}.opp"), self.expression(fields["hole"]), f"{pick}(incidence, key=incidence.get)"]
+            w.call("feature = ", "FrenchRidgeLap.from_beam_beam_and_plane", args, level)
+            w(f"self._add_feature(self.{one}, feature)", level)
+
     def write_cut(self, values, fields, level):
         self.imports.add("from compas_timber.fabrication import JackRafterCutProxy")
         beam = f"self.{values['beam']}"

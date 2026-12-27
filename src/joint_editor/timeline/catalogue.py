@@ -419,6 +419,17 @@ STEP_KINDS = {
             Field("turn", "Turned", "expression", "0", section="More", unit="°", help="Turns the V on the side; at 0 it runs straight across the beam"),
         ],
     },
+    "ridge_lap": {
+        "label": "French ridge lap",
+        "category": "processing",
+        "help": "Both beams' ends get the same sloped lap, so that they lock at a corner. The beams need the same size.",
+        "fields": [
+            Field("beam", "First beam", "role", section="Apply on"),
+            Field("into", "Second beam", "role", section="Apply on"),
+            Field("hole", "Hole for a pin", "expression", "0", section="Size", unit="mm", help="Its diameter; 0 for none"),
+            Field("flip", "The other way up", "bool", False, section="More"),
+        ],
+    },
     "face_anchor": {
         "label": "Face anchor",
         "category": "fasteners",
@@ -468,6 +479,7 @@ LENGTHENING_KINDS = (
     "double_cut",
     "dovetail",
     "step_joint",
+    "ridge_lap",
 )
 #: Processings shaping an end that meets the other beam, in both: where beams make a T there is one way round
 PAIR_KINDS = (
