@@ -1032,6 +1032,8 @@ class Bridge:
                 return {"notice": None, "pick": self._point_at(action, data)}
             elif action == "ready":
                 self._send_timeline()
+            elif action == "show":
+                self._show_again()
             else:
                 return {"notice": f"unknown action {action!r}", "pick": None}
         except (EditError, ValueError, KeyError) as exc:
@@ -1109,6 +1111,12 @@ class Bridge:
         with self._run_lock:
             self._view_timeline()
         self._send_timeline()
+
+    def _show_again(self) -> None:
+        """Draw the last Run once more, for a page that has just opened. Nothing Runs."""
+        with self._run_lock:
+            self._viewport.show_again()
+            self._view_timeline()
 
     def _highlight_step(self) -> None:
         lines = self._timeline.lines()

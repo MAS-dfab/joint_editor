@@ -20,9 +20,8 @@ import { Logger } from "./log";
 /** Where the bridge connects. Loopback only: nothing else should be pushing geometry into the viewport. */
 export const VIEWER_HOST = "127.0.0.1";
 
-// shortcut: the replay is every frame since the bridge started, oldest dropped past this cap - a viewport
-// reopened after a very long session can miss early adds until the next Run. Key frames by object if that bites.
-const REPLAY_LIMIT_BYTES = 256 * 1024 * 1024;
+// The largest frame the bridge may push.
+const FRAME_LIMIT_BYTES = 256 * 1024 * 1024;
 
 // How long the webview has to answer a snapshot, a page loading for the first time included.
 const SNAPSHOT_TIMEOUT_MS = 15_000;
@@ -42,8 +41,6 @@ export type PanelCommand = (typeof PANEL_COMMANDS)[number];
 export class ViewerServer implements vscode.Disposable {
   private server: WebSocketServer | undefined;
   private starting: Promise<number> | undefined;
-  private replay: Uint8Array[] = [];
-  private replayBytes = 0;
   onFrame: ((bytes: Uint8Array) => void) | undefined;
 
   constructor(private readonly log: Logger) {}
@@ -51,7 +48,7 @@ export class ViewerServer implements vscode.Disposable {
   /** Listens, on the first call; resolves to the port the bridge should attach to. */
   start(): Promise<number> {
     this.starting ??= new Promise<number>((resolve, reject) => {
-      const server = new WebSocketServer({ host: VIEWER_HOST, port: 0, maxPayload: REPLAY_LIMIT_BYTES });
+      const server = new WebSocketServer({ host: VIEWER_HOST, port: 0, maxPayload: FRAME_LIMIT_BYTES });
       const failed = (error: Error): void => {
         this.starting = undefined;
         reject(error);
@@ -69,7 +66,7 @@ export class ViewerServer implements vscode.Disposable {
         socket.on("message", (data, isBinary) => {
           // Text is what the viewer sends back (picks, stock UI), which nothing here produces.
           if (isBinary) {
-            this.receive(toBytes(data));
+            this.onFrame?.(toBytes(data));
           }
         });
         socket.on("error", (error) => this.log.warn(`viewer client: ${error.message}`));
@@ -79,30 +76,10 @@ export class ViewerServer implements vscode.Disposable {
     return this.starting;
   }
 
-  /** Every frame since the last `clear`, for a webview opening after they were pushed. */
-  frames(): readonly Uint8Array[] {
-    return this.replay;
-  }
-
-  /** Forgets the scene - a new bridge pushes its own from scratch. */
-  clear(): void {
-    this.replay = [];
-    this.replayBytes = 0;
-  }
-
   dispose(): void {
     this.server?.close();
     this.server = undefined;
     this.starting = undefined;
-  }
-
-  private receive(bytes: Uint8Array): void {
-    this.replay.push(bytes);
-    this.replayBytes += bytes.byteLength;
-    while (this.replay.length > 1 && this.replayBytes > REPLAY_LIMIT_BYTES) {
-      this.replayBytes -= this.replay.shift()!.byteLength;
-    }
-    this.onFrame?.(bytes);
   }
 }
 
@@ -123,12 +100,16 @@ export class ViewerPanel implements vscode.Disposable {
 
   constructor(
     private readonly extensionUri: vscode.Uri,
-    private readonly server: ViewerServer,
+    server: ViewerServer,
     private readonly log: Logger,
     private readonly relay: (cmd: PanelCommand, body: Record<string, unknown>) => Promise<unknown>,
     private readonly file: () => unknown,
   ) {
-    server.onFrame = (bytes) => this.post({ type: "dispatch", bytes: exactBuffer(bytes) });
+    server.onFrame = (bytes) => {
+      if (this.ready) {
+        this.post({ type: "dispatch", bytes: exactBuffer(bytes) });
+      } // else the page asks for the whole scene once it can show it
+    };
   }
 
   /** The column it is open in, if it is. */
@@ -156,11 +137,12 @@ export class ViewerPanel implements vscode.Disposable {
     );
     this.panel = panel;
     this.ready = false;
-    this.pending = this.server.frames().map((bytes) => ({ type: "dispatch", bytes: exactBuffer(bytes) }));
+    this.pending = [];
 
     panel.webview.onDidReceiveMessage((message) => this.receive(message));
     panel.onDidDispose(() => {
       this.panel = undefined;
+      this.ready = false;
       this.pending = [];
     });
     panel.webview.html = viewerHtml(panel.webview, media);
@@ -207,10 +189,9 @@ export class ViewerPanel implements vscode.Disposable {
     }
   }
 
-  /** Empties the scene, along with the replay a reopened webview would be filled from. */
+  /** Empties the scene: a new bridge pushes its own from scratch. */
   reset(): void {
     this.last = undefined;
-    this.server.clear();
     this.post({ type: "reset" });
   }
 
@@ -240,9 +221,15 @@ export class ViewerPanel implements vscode.Disposable {
   }): void {
     if (message.type === "ready") {
       this.ready = true;
+      // A page starts empty, whether it is the first, reopened, or moved to another column. Without a
+      // bridge yet there is nothing to draw, and its first Run draws itself.
       const queued = this.pending;
       this.pending = [];
-      queued.forEach((queuedMessage) => this.post(queuedMessage));
+      const isSnapshot = (one: unknown): boolean => (one as { type?: string }).type === "snapshot";
+      queued.filter((one) => !isSnapshot(one)).forEach((one) => this.post(one));
+      void this.relay("timeline", { action: "show" })
+        .catch(() => undefined)
+        .then(() => queued.filter(isSnapshot).forEach((one) => this.post(one))); // once there is something to see
     } else if (message.type === "panel" && PANEL_COMMANDS.some((known) => known === message.cmd)) {
       const reply = (fields: Record<string, unknown>): void => {
         void this.panel?.webview.postMessage({ type: "panel-reply", id: message.id, ...fields });

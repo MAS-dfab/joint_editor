@@ -429,6 +429,7 @@ class Viewport:
         # Each beam's name, by role.
         self._label_tags: list[TextTag] = []
         # What agents drew (ADR-0018): its own layer, which no Run touches.
+        self._agent_marks: list[tuple[DebugMark, Color]] = []
         self._agent_geometry: list = []
         self._agent_tags: list[TextTag] = []
         # What the timeline draws over the beams (ADR-0020), and what its pointer is on.
@@ -619,6 +620,21 @@ class Viewport:
         """Push the last Run again, for a change in how it is drawn. Callers hold the push lock."""
         if self._last_result is not None:
             self._push(self._last_result)
+
+    def show_again(self) -> None:
+        """Draw everything once more, for a page that has just opened and has none of it.
+
+        All but the timeline's marks: they are drawn again under the same
+        guids, so `show_timeline` has to be given new ones.
+        """
+        with self._push_lock:
+            self._framed = False
+            self._redraw()
+            marks, geometry, tags = self._agent_marks, self._agent_geometry, self._agent_tags
+            self._replace_marks((), geometry, tags, ())
+            self._agent_marks = []
+            for mark, color in marks:
+                self.show_agent_mark(mark, color)
 
     def frame_camera(self, result: RunResult) -> bool:  # noqa: ARG002 - reads the meshes this Run pushed
         """Point the camera at this Run's beams, from far enough out to see all of them.
@@ -813,6 +829,7 @@ class Viewport:
         """
         with self._push_lock:
             geometry, tags = self._replace_marks([mark], [], [], mark_materials(color))
+            self._agent_marks.append((mark, color))
             self._agent_geometry += geometry
             self._agent_tags += tags
 
@@ -820,7 +837,7 @@ class Viewport:
         """Take away everything agents drew."""
         with self._push_lock:
             self._replace_marks((), self._agent_geometry, self._agent_tags, ())
-            self._agent_geometry, self._agent_tags = [], []
+            self._agent_marks, self._agent_geometry, self._agent_tags = [], [], []
 
     def hide_debug_marks(self) -> None:
         """Hides this Run's Debug Marks, leaving beam geometry and ref sides untouched."""

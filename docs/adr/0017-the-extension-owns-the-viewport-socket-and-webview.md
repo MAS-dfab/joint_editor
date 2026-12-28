@@ -7,7 +7,7 @@ Installed, outside an F5 session, the viewport was not reliable. Three things st
 ## Decision
 
 - **The extension owns the WebSocket.** It listens on `127.0.0.1`, on a port the OS assigns, for the extension's lifetime. The bridge is given that port and attaches to it as a `compas_threejs.Remote` - the "attach" path `Viewport.connect` always had. A bridge restart is a new client, not a new server.
-- **The viewport is a webview of the extension's own**, beside the editor, kept alive while hidden. Every binary frame the bridge pushes is relayed into it with `postMessage`, queued until the page says its viewer exists, and kept in a replay so a viewport opened late, or reopened, shows the current scene.
+- **The viewport is a webview of the extension's own**, beside the editor, kept alive while hidden. Every binary frame the bridge pushes is relayed into it with `postMessage`. None are kept: a page that has just started, late, reopened or moved, asks the bridge to draw the last Run once more. (There was a replay of every frame until December 2026. A reopened page then showed every joint of the session go by before the last one.)
 - **The viewer in it is `compas_threejs_ts` as a library** (`createViewer`), copied from `vscode-compas-threejs`'s `media/viewer` rather than derived from the installed `compas_threejs`. Same wire format (`compas_pb` 1.x); see that directory's README for how to update it.
 - **The Panel's overlay (ADR-0012) loads into the same page**, from the one copy in the Python package. Its two HTTP requests become two bridge commands, `panel` and `panel_event`, which the webview relays over the bridge's stdio. The Panel itself is unchanged.
 

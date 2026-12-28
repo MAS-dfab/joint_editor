@@ -223,6 +223,25 @@ def test_a_ghosted_mesh_is_not_removed_by_its_own_push():
     assert connection.removed == []
 
 
+def test_a_page_that_opens_late_gets_what_is_there_now_and_the_camera_on_it():
+    connection = _FakeConnection()
+    viewport = Viewport(connection, spawned=False)
+    beams = (BeamResult(mesh=_mesh(), role="main_beam", live=True),)
+    for _ in range(3):
+        viewport.push(RunResult(beams=beams))
+    viewport.show_agent_mark(DebugMark(label="here", geometry=Point(0, 0, 0)))
+    now = len(connection.calls)
+    connection.camera_position = None
+
+    viewport.show_again()
+
+    again = [geometry for geometry, _ in connection.calls[now:]]
+    assert sum(isinstance(geometry, Mesh) for geometry in again) == 1
+    assert sum(isinstance(geometry, Point) for geometry in again) == 1
+    assert connection.camera_position is not None
+    assert connection.tags[-1].text == "here"
+
+
 def test_a_second_run_replaces_the_first_runs_ref_side_frames():
     """3 axis lines x 6 sides per beam accumulate faster than anything else
     on screen."""
