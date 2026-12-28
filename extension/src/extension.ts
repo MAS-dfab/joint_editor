@@ -571,13 +571,22 @@ async function createJoint(target: vscode.Uri, how: string[]): Promise<vscode.Ur
   return vscode.Uri.file(modulePath);
 }
 
+/** The joint `showJoint` is opening: it Runs it itself, so the file being opened is no reason to. */
+let showing: string | undefined;
+
 /** Shows a joint without a tab for its code: known as one, Run, and the page brought up for it. */
-async function showJoint(document: vscode.TextDocument): Promise<void> {
+async function showJoint(uri: vscode.Uri): Promise<void> {
   await vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title: "Joint Editor: opening" }, async () => {
-    await jointModules.check(document, "", fixtureSuffix(document.uri)); // its Fixture beside it settles it
-    await triggerRun(document.uri, document.getText(), fixturePathForModule(document.uri, fixtureSuffix(document.uri)));
+    showing = uri.toString();
+    try {
+      const document = await vscode.workspace.openTextDocument(uri);
+      await jointModules.check(document, "", fixtureSuffix(uri)); // its Fixture beside it settles it
+      await triggerRun(uri, document.getText(), fixturePathForModule(uri, fixtureSuffix(uri)));
+    } finally {
+      showing = undefined;
+    }
     viewportOpened = true;
-    viewer.open(isInATab(document.uri));
+    viewer.open(isInATab(uri));
   });
 }
 
@@ -967,7 +976,7 @@ function runForFixtureChange(fixtureUri: vscode.Uri): void {
  * not an empty viewport waiting for a keystroke.
  */
 async function runIfJointModule(document: vscode.TextDocument): Promise<void> {
-  if (document.languageId !== "python" || document.uri.scheme !== "file") {
+  if (document.languageId !== "python" || document.uri.scheme !== "file" || document.uri.toString() === showing) {
     return;
   }
   const suffix = fixtureSuffix(document.uri);
