@@ -43,11 +43,11 @@ def test_a_compas_data_parameter_is_editable():
 
 
 def test_a_parameter_with_no_resolvable_type_is_reported_not_editable_and_left_at_default():
-    specs = joint_params(TButtJoint, _ROLE_NAMES)
+    specs = joint_params(LMiterJoint, ("beam_a", "beam_b"))
 
-    fastener = _spec(specs, "fastener")
-    assert not fastener.editable
-    assert fastener.default is None
+    miter_plane = _spec(specs, "miter_plane")
+    assert not miter_plane.editable
+    assert miter_plane.default is None
 
 
 def test_a_joint_with_untyped_roles_gets_its_first_parameters_bound_in_order():

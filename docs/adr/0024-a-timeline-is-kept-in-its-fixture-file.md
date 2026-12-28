@@ -20,4 +20,4 @@ ADR-0023 considered moving it out and kept it, for two reasons: the module would
 - A module moved, renamed or copied without its Fixture file is hand-written code. Its steps can't be had back from it.
 - The design is saved with every edit, and the module when the developer saves it. If VS Code is closed without saving, the design is ahead of the module, and the timeline opens locked. Dropping the changes in the code then brings the later design back.
 - The bridge remembers texts only for as long as it runs. An undo past that locks the timeline.
-- An edit that does not show in the code, such as rolling the timeline back, no longer changes the module. Only the timeline's own Undo takes it back.
+- An edit that does not show in the code no longer changes the module. Only the timeline's own Undo takes it back. Sliding the timeline's bar back is no edit: how far the joint is shown is kept nowhere.
