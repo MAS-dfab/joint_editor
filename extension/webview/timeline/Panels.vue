@@ -7,9 +7,10 @@
         <button type="button" class="jd-slash" @click="fold">{{ folded ? "parameters" : "hide" }}</button>
       </div>
       <div v-if="!folded" class="jd-scroll">
-        <BasePanel v-if="state.base" />
-        <SetupPanel v-else />
-        <template v-if="!designer.file.looking">
+        <!-- one thing at a time: while a step is open, only that step -->
+        <BasePanel v-if="state.base && !step" />
+        <SetupPanel v-else-if="!step" />
+        <template v-if="!designer.file.looking && !step">
           <button type="button" class="jd-slash jd-own-numbers" @click="own = !own">{{ own ? "hide my_parameters" : "my_parameters" }}</button>
           <ParametersPanel v-if="own" />
         </template>
@@ -59,7 +60,7 @@ import FixtureStrip from "./FixtureStrip.vue";
 import JointBar from "./JointBar.vue";
 import ParametersPanel from "./ParametersPanel.vue";
 import SetupPanel from "./SetupPanel.vue";
-import { designer, send } from "./state";
+import { designer, selectedStep, send } from "./state";
 import StepPanel from "./StepPanel.vue";
 import TimelinePanel from "./TimelinePanel.vue";
 
@@ -68,6 +69,7 @@ const NARROW = 800;
 
 const bridge = computed(() => designer.bridge);
 const state = computed(() => designer.state);
+const step = computed(() => selectedStep());
 
 const width = ref(window.innerWidth);
 /** Whether the numbers one named oneself are open. */

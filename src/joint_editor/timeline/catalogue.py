@@ -98,8 +98,8 @@ REFERENCE_TYPES = ("plane", "point", "pivot", "place", "direction", "axis")
 _KEEP = (("rest", "The rest of the beam, away from the joint"), ("normal", "As the planes' normals say"))
 
 
-def _name():
-    return Field("name", "Name in the code", "name", section="Result", help="The property the joint gets; later steps use it by this name")
+def _name(section="Result"):
+    return Field("name", "Name in the code", "name", section=section, help="The property the joint gets; later steps use it by this name")
 
 
 def _role():
@@ -134,11 +134,11 @@ STEP_KINDS = {
         "makes": "plane",
         "help": "A plane moved by a distance: along its normal (e.g. a mill depth into a side), a beam's axis, or any direction.",
         "fields": [
-            _name(),
-            Field("base", "Plane", "plane", section="Plane"),
-            Field("distance", "Move by", "expression", "0", section="Move", unit="mm"),
-            Field("along", "Along", "direction", AGAINST_NORMAL, section="Move", help="Against a side's normal goes into the beam; a beam's axis points toward the joint"),
-            Field("flip", "Flip: its normal points the other way", "bool", False, section="Options"),
+            Field("base", "Start from", "plane", section="Plane", help="A beam's side, or a plane made before this step"),
+            Field("distance", "Move by", "expression", "0", section="Plane", unit="mm"),
+            Field("along", "Direction", "direction", AGAINST_NORMAL, section="More", help="Which way it is moved; along a beam is toward the joint"),
+            Field("flip", "Flip: it faces the other way", "bool", False, section="More"),
+            _name("More"),
         ],
     },
     "rotate": {

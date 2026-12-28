@@ -28,6 +28,7 @@
           <span class="jd-card-beam jd-grow"><span class="jd-swatch" :style="{ background: roleColor(partBeam) }" />{{ partBeam }}</span>
           <button v-if="state.design.topology === 'L'" class="jd-slash" title="The two beams change places" @click="set('beam', step.fields.into)">swap beams</button>
         </template>
+        <span v-else-if="calm" class="jd-grow" />
         <TextField v-else class="jd-grow" :model-value="step.label" title="The step's name in the timeline and in the code's comments" @commit="set('label', $event)" />
         <button class="jd-tool" title="Close: no step chosen" @click="send('select', null)"><X class="size-4" /></button>
       </header>
@@ -77,7 +78,7 @@
             </div>
 
             <div v-else-if="REFERENCE_TYPES.includes(field.type)" class="jd-field">
-              <span :title="field.help">{{ field.name }}</span>
+              <span :title="field.help">{{ asked(field) }}</span>
               <ReferencePicker :model-value="String(value(field))" :step-id="step.id" :field="field.key" :help="field.help" :type="field.type" @pick="set(field.key, $event)" />
             </div>
 
@@ -91,11 +92,11 @@
 
             <label v-else-if="field.type === 'bool'" class="jd-check">
               <input type="checkbox" :checked="Boolean(value(field))" @change="set(field.key, ($event.target as HTMLInputElement).checked)" />
-              {{ field.name }}
+              {{ asked(field) }}
             </label>
 
             <label v-else-if="field.type === 'expression'" class="jd-field" :title="field.help">
-              <span :title="field.help">{{ field.name }}</span>
+              <span :title="field.help">{{ asked(field) }}</span>
               <span class="jd-row">
                 <TextField
                   class="jd-grow"
@@ -112,10 +113,17 @@
             </label>
 
             <label v-else class="jd-field">
-              <span :title="field.help">{{ field.name }}</span>
+              <span :title="field.help">{{ asked(field) }}</span>
               <TextField :model-value="String(value(field))" mono :title="field.help || 'A Python name: the property in the code'" @commit="set(field.key, $event)" />
               <small v-if="result" class="jd-result">{{ result }}</small>
             </label>
+          </template>
+          <template v-if="calm && section.name === 'More'">
+            <label class="jd-field">
+              <span title="The step's name in the timeline and in the code's comments">on its card</span>
+              <TextField :model-value="step.label" @commit="set('label', $event)" />
+            </label>
+            <StepOrder :step="step" :index="index" :last="state.design.steps.length - 1" @suppress="set('suppressed', !step.suppressed)" />
           </template>
         </div>
       </component>
@@ -125,19 +133,10 @@
       </section>
 
       <div class="jd-actions">
-        <button :title="step.suppressed ? 'Use it again' : 'Leave it out, without deleting it'" @click="set('suppressed', !step.suppressed)">
-          <EyeOff v-if="!step.suppressed" class="size-4" />
-          <Eye v-else class="size-4" />
-          {{ step.suppressed ? "Unsuppress" : "Suppress" }}
-        </button>
-        <button :disabled="index === 0" title="Earlier in the timeline" @click="send('move_step', { id: step.id, to: index - 1 })">
-          <ChevronLeft class="size-4" />
-        </button>
-        <button :disabled="index === state.design.steps.length - 1" title="Later in the timeline" @click="send('move_step', { id: step.id, to: index + 1 })">
-          <ChevronRight class="size-4" />
-        </button>
+        <StepOrder v-if="!calm" :step="step" :index="index" :last="state.design.steps.length - 1" @suppress="set('suppressed', !step.suppressed)" />
         <button class="jd-danger" title="Delete the step" @click="send('remove_step', { id: step.id })">
           <Trash2 class="size-4" />
+          <template v-if="calm">delete</template>
         </button>
       </div>
     </template>
@@ -145,7 +144,7 @@
 </template>
 
 <script setup lang="ts">
-import { ChevronLeft, ChevronRight, Eye, EyeOff, Trash2, X } from "lucide-vue-next";
+import { Trash2, X } from "lucide-vue-next";
 import { computed } from "vue";
 
 import { CATEGORY_COLORS, STEP_ICONS } from "./icons";
@@ -153,6 +152,7 @@ import ProcessingValues from "./ProcessingValues.vue";
 import ReferencePicker from "./ReferencePicker.vue";
 import SidePicker from "./SidePicker.vue";
 import { designer, roleColor, selectedStep, send, type FieldSpec } from "./state";
+import StepOrder from "./StepOrder.vue";
 import TextField from "./TextField.vue";
 
 const REFERENCE_TYPES = ["plane", "point", "pivot", "place", "direction", "axis"];
@@ -204,6 +204,16 @@ const sections = computed(() => {
   }
   return result;
 });
+
+/** Only what defines the step is in sight, in plain words; the rest is under "more". So far: a plane that is moved. */
+const calm = computed(() => kind.value?.category === "geometry" && kind.value.fields.some((field) => field.section === "More"));
+
+/** What a field is called: as in the code, or where the panel is calm, as one would ask for it. */
+function asked(field: FieldSpec) {
+  if (!calm.value) return field.name;
+  const along = field.key === "distance" ? String(step.value?.fields.along) : "";
+  return { "-normal": "into the beam by", normal: "out of the beam by" }[along] ?? field.label.toLowerCase();
+}
 
 function value(field: FieldSpec) {
   return step.value?.fields[field.key] ?? "";

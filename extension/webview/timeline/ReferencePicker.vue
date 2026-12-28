@@ -1,7 +1,10 @@
 <template>
   <div class="jd-picker">
     <div class="jd-picker-row">
-      <div v-if="!picking" class="jd-segments jd-grow" role="group" :title="help">
+      <select v-if="!picking && type === 'direction'" class="jd-grow" :title="help" :value="modelValue" @change="pick(($event.target as HTMLSelectElement).value)">
+        <option v-for="option in directions" :key="option.value" :value="option.value">{{ option.label }}</option>
+      </select>
+      <div v-else-if="!picking" class="jd-segments jd-grow" role="group" :title="help">
         <button
           v-for="group in groups"
           :key="group.label"
@@ -30,7 +33,7 @@
         <Crosshair class="size-4" />
       </button>
     </div>
-    <div v-if="!picking && opened" class="jd-segments jd-picker-options" role="radiogroup" @mouseleave="hover(null)">
+    <div v-if="!picking && opened && type !== 'direction'" class="jd-segments jd-picker-options" role="radiogroup" @mouseleave="hover(null)">
       <button
         v-for="option in opened.options"
         :key="option.value"
@@ -104,16 +107,6 @@ const groups = computed(() => {
     return { value, label: isDirection && type === "plane" ? `${text}: its normal` : text };
   };
   const result: { label: string; color: string; options: Option[] }[] = [];
-  if (props.type === "direction") {
-    result.push({
-      label: "This plane",
-      color: MADE_COLOR,
-      options: [
-        { value: "-normal", label: "Against its normal (into a beam's side)" },
-        { value: "normal", label: "Its normal (out of a beam's side)" },
-      ],
-    });
-  }
   if (props.type === "pivot") {
     result.push({ label: "This plane", color: MADE_COLOR, options: [{ value: "nearest", label: "Its point nearest the joint" }] });
   }
@@ -138,7 +131,19 @@ const groups = computed(() => {
   return result;
 });
 
+/** Which way a plane is moved: a short list. Another one, picked in the view, joins it. */
+const directions = computed<Option[]>(() => {
+  const usual = [
+    { value: "-normal", label: "into the beam" },
+    { value: "normal", label: "out of the beam" },
+    ...(designer.state?.design.roles ?? []).map((role) => ({ value: `${role}.axis`, label: `along ${role}` })),
+  ];
+  const picked = usual.some((one) => one.value === props.modelValue) ? null : current.value;
+  return picked ? [...usual, { value: props.modelValue, label: `${picked.group}, ${picked.label}` }] : usual;
+});
+
 const current = computed(() => {
+  if (props.type === "direction" && ["normal", "-normal"].includes(props.modelValue)) return { group: "", label: "", color: "" };
   for (const group of groups.value) {
     const option = group.options.find((o) => o.value === props.modelValue);
     if (option) return { group: group.label, label: option.label, color: group.color };

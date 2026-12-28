@@ -1633,7 +1633,16 @@ html .je-toolbar .je-toggle:has([aria-label="Reference sides"]) {
   width: auto;
 }
 
+.jd-picker .jd-segments {
+  flex-wrap: wrap;
+}
+
+.jd-picker .jd-pick-button {
+  align-self: flex-start;
+}
+
 .jd-picker .jd-segments button {
+  flex: 1 0 auto;
   text-transform: lowercase;
 }
 
