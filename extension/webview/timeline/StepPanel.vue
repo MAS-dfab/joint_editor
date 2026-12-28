@@ -7,6 +7,16 @@
       </header>
       <ProcessingValues :processings="state.machining" open />
     </template>
+    <template v-else-if="planes">
+      <header class="jd-step-header">
+        <component :is="STEP_ICONS.plane" class="size-4 jd-card-muted" />
+        <strong>{{ planes.title }}</strong>
+        <span v-if="planes.beam" class="jd-card-beam"><span class="jd-swatch" :style="{ background: roleColor(planes.beam) }" />{{ planes.beam }}</span>
+        <span class="jd-card-beam jd-grow jd-as-written">{{ planes.label }}</span>
+        <button class="jd-tool" title="Close: no plane chosen" @click="send('select', null)"><X class="size-4" /></button>
+      </header>
+      <p class="jd-note">The next processing is made from {{ planes.title === "plane" ? "it" : "them" }}, and it goes where the beams and the joint's parameters put it.</p>
+    </template>
     <p v-else-if="!step" class="jd-hint">
       Click a processing along the bottom to see its parameters and the wood it takes.
     </p>
@@ -154,6 +164,8 @@ const state = computed(() => designer.state);
 const step = computed(() => selectedStep());
 /** The processing of the existing joint that is selected, if one is. */
 const made = computed(() => state.value?.base?.processings.find((one) => one.id === state.value?.selected));
+/** The planes of a processing, if their card is selected. */
+const planes = computed(() => state.value?.planes.find((one) => one.id === state.value?.selected));
 const index = computed(() => state.value?.design.steps.findIndex((s) => s.id === step.value?.id) ?? -1);
 const kind = computed(() => (step.value ? state.value?.vocabulary.stepKinds[step.value.kind] : undefined));
 const partBeam = computed(() => String(step.value?.fields[state.value?.part ? "into" : "beam"] ?? ""));

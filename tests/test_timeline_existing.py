@@ -18,6 +18,7 @@ from joint_editor.stock import stock_fixtures
 from joint_editor.timeline.catalogue import END_KINDS
 from joint_editor.timeline.catalogue import EXTENSION_KINDS
 from joint_editor.timeline.catalogue import FEATURE_KINDS
+from joint_editor.timeline.codegen import generate
 from joint_editor.timeline.design import new_step
 from joint_editor.timeline.edits import EditError
 from joint_editor.timeline.edits import edited
@@ -255,3 +256,41 @@ def test_a_lap_on_its_own_side_works_again_on_the_other_beam():
     for beam in ("cross_beam", "main_beam"):
         design, _ = edited(design, "set_step", {"id": added, "field": "beam", "value": beam})
         assert view(design, stock_fixture("TOPO_X"), added).state["status"][added] == "ok"
+
+
+#: What each joint is made from, as its cards say: compas_timber's own planes, a beam's sides, or a volume's six.
+PLANES = {
+    "LButtJoint": ["butt plane", "back plane"],
+    "LMiterJoint": ["miter plane"],
+    "XLapJoint": ["around the crossing", "around the crossing"],
+    "TTenonMortiseJoint": ["ref side"],
+    "TBirdsmouthJoint": ["RS2 and RS3"],
+    "XNotchJoint": ["around the crossing"],
+}
+
+
+@pytest.mark.parametrize("joint", PLANES)
+def test_the_planes_a_processing_is_made_from_have_a_card_before_it(joint, tmp_path):
+    _, fixture = fixture_of(joint, tmp_path)
+    design = template(f"existing:{joint}")
+
+    state = view(design, fixture, None).state
+
+    assert [card["label"] for card in state["planes"]] == PLANES[joint]
+    assert state["planes"][0]["before"] == "base:0"
+    assert set(state["madeFrom"]) == {one["id"] for one in state["base"]["processings"]}
+    assert len(view(design, fixture, state["planes"][0]["id"]).marks) > len(view(design, fixture, None).marks)
+
+
+def test_a_joint_is_shown_as_far_as_the_bar(tmp_path):
+    _, fixture = fixture_of("LMiterJoint", tmp_path)
+    design = template("existing:LMiterJoint")
+
+    def shown(made):
+        result = run(generate({**design, "made": made, "marker": 0}, until_marker=True).source, fixture)
+        assert not diagnostics_from_result(result)
+        return [sorted(beam.mesh.vertices_attributes("xyz")) for beam in result.beams]
+
+    finished = shown(2)
+    assert [one == other for one, other in zip(shown(1), finished, strict=True)] == [True, False]
+    assert [one == other for one, other in zip(shown(0), finished, strict=True)] == [False, False]

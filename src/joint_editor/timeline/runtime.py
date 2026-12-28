@@ -10,10 +10,15 @@ import linecache
 import math
 import sys
 import traceback
+from pathlib import Path
 
+from compas.geometry import Frame
 from compas.geometry import Line
+from compas.geometry import Plane
 from compas.geometry import Point
+from compas.geometry import Polyhedron
 from compas.geometry import Vector
+from compas_brep import Brep
 from compas_timber.connections import ConnectionSolver
 from compas_timber.connections import JointTopology
 from compas_timber.elements import Beam
@@ -25,6 +30,9 @@ from joint_editor.timeline.codegen import FILENAME
 from joint_editor.timeline.design import FEATURE_KINDS
 from joint_editor.timeline.design import REFERENCE_KINDS
 from joint_editor.timeline.design import base_of
+
+#: Where compas_timber's processings are, in the path of their code
+FABRICATION = str(Path("compas_timber") / "fabrication")
 
 TOPOLOGY_NAMES = {
     JointTopology.TOPO_UNKNOWN: None,
@@ -112,6 +120,8 @@ class Preview:
         Owner -> message.
     features : dict
         Step id -> [(beam, feature)]: what each step added.
+    made_from : dict
+        id of a feature -> (the feature, the planes it was made from), for those made from planes.
     planes, points, results : dict
         Step id -> what the step made: a Plane, a Point, a number (a measurement).
     anchors : dict
@@ -137,6 +147,7 @@ class Preview:
         self.points = {}
         self.results = {}
         self.anchors = {}
+        self.made_from = {}
         self.values = {}
         self.step_values = {}
         self.base_values = {}
@@ -201,6 +212,7 @@ def run(generated, design) -> Preview:
     finally:
         sys.settrace(None)
         tracer.flush()
+    preview.made_from = tracer.planes
 
     if failed is not None:
         root = failed.__cause__ or failed
@@ -301,14 +313,31 @@ class _Tracer:
         self.joint = joint
         self.ran = set()
         self.features = {}  # step id -> [(beam, feature)]
+        self.planes = {}  # id of a feature -> (feature, the planes it was made from); the feature, so its id stays its own
         self._owner = None
         self._count = 0
         self._beams = {id(beam): beam for beam in joint.elements}
 
     def trace(self, frame, event, arg):
-        if frame.f_code.co_filename != FILENAME:
-            return None
-        return self.local
+        code = frame.f_code
+        if code.co_filename == FILENAME:
+            return self.local
+        if code.co_name.startswith("from_") and FABRICATION in code.co_filename:
+            planes = _planes_in(frame.f_locals)
+            if planes:
+                frame.f_trace_lines = False
+                return self._making(planes)
+        return None
+
+    def _making(self, planes):
+        """Notes `planes` for the processing the called constructor returns. One that calls another returns last, and counts."""
+
+        def returned(frame, event, arg):
+            if event == "return" and arg is not None:
+                self.planes[id(arg)] = (arg, planes)
+            return returned
+
+        return returned
 
     def local(self, frame, event, arg):
         if event in ("line", "return"):
@@ -333,6 +362,22 @@ class _Tracer:
 
     def flush(self):
         self._settle()
+
+
+def _planes_in(given):
+    """The planes among a constructor's arguments, as it was given them: planes, frames, or the faces of a volume."""
+    planes = []
+    for value in given.values():
+        for one in value if isinstance(value, (list, tuple)) else [value]:
+            if isinstance(one, Frame):
+                planes.append(Plane.from_frame(one))
+            elif isinstance(one, Plane):
+                planes.append(one.copy())
+            elif isinstance(one, Brep):
+                planes.extend(Plane.from_frame(face.frame_at()) for face in one.faces if face.is_plane)
+            elif isinstance(one, Polyhedron):
+                planes.extend(Plane.from_points([one.vertices[vertex] for vertex in face[:3]]) for face in one.faces)
+    return planes
 
 
 def _owner_of(error, generated):

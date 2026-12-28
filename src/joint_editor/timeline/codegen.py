@@ -140,6 +140,7 @@ class _Generator:
         self.turns_planes = False  # whether a double cut turns its planes (the helper)
         self.uses_angle = checked.uses_angle()
         self.base = base_of(design)
+        self.made = design.get("made")  # how many of its processings, where the timeline is looked at in the middle
         self.beams = "self.elements" if self.base else "self.beams"
 
     # ---- references ----------------------------------------------------------------------
@@ -353,6 +354,21 @@ class _Generator:
             self.write_extensions()
             self.write_features()
             self.write_anchors()
+        elif self.made is not None:
+            w("def add_features(self):", 1)
+            w("super().add_features()", 2)
+            self.write_taken_back()
+
+    def write_taken_back(self):
+        """Leaves the first `made` processings of the joint this one starts from: where the timeline is looked at in the middle."""
+        if self.made is None:
+            return
+        w = self.write
+        w(f"for feature in self.features[{self.made}:]:", 2)
+        w("for beam in self.elements:", 3)
+        w("if any(one is feature for one in beam.features):", 4)
+        w("beam.remove_features([feature])", 5)
+        w(f"self.features = self.features[:{self.made}]", 2)
 
     def write_ends_etc(self):
         w = self.write
@@ -872,6 +888,7 @@ class _Generator:
             w('"""Adds the joint\'s features to the beams: none yet."""', 2)
         if self.base:
             w("super().add_features()", 2, owner="base")
+            self.write_taken_back()
         w("try:", 2)
         if not steps:
             w("pass", 3)

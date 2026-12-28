@@ -10,6 +10,7 @@ made, and what the selected one removes.
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import pickle
 from dataclasses import dataclass
@@ -106,8 +107,10 @@ def on_fixture(design: dict, fixture: Fixture) -> dict:
 
 
 def view(design: dict, fixture: Fixture, selected: str | None) -> TimelineView:
-    """Run `design`'s joint on `fixture` up to the marker, and describe it."""
-    return _scene(design, fixture).view(selected)
+    """Run `design`'s joint on `fixture`, all of it, and describe it; steps after the marker are not drawn."""
+    marker = design.get("marker")
+    whole = {key: value for key, value in design.items() if key not in ("made", "marker")}
+    return _scene(whole, fixture).view(selected, marker)
 
 
 def point_at(design: dict, fixture: Fixture, ref: str) -> Data | None:
@@ -122,6 +125,25 @@ def pick(design: dict, fixture: Fixture, request: dict[str, Any]) -> Pick:
     index or a drawn mark's `ref`, and the `point` hit, in viewer units.
     """
     return _scene(design, fixture).pick(request)
+
+
+#: The planes compas_timber's joints name themselves: attribute -> what the card says
+_NAMED_PLANES = {"butt_plane": "butt plane", "back_plane": "back plane", "cutting_planes": "miter plane"}
+_SIDE_WORDS = {"joint_end": "end", "far_end": "far end"}
+
+
+def _as_plane(found: Any) -> Plane:
+    return found if isinstance(found, Plane) else Plane.from_frame(found)
+
+
+def _same_plane(one: Plane, other: Plane) -> bool:
+    """Whether they are one and the same, whichever way they face; to a thousandth of a millimetre."""
+    across = one.normal.unitized().cross(other.normal.unitized()).length
+    return across < 1e-6 and abs(other.normal.unitized().dot(one.point - other.point)) < 1e-3  # noqa: PLR2004
+
+
+def _same_planes(some: list[Plane], others: list[Plane]) -> bool:
+    return len(some) == len(others) and all(any(_same_plane(one, other) for other in others) for one in some)
 
 
 #: The scene shown last, and what it was made from: choosing a step or pointing at something changes neither.
@@ -143,11 +165,13 @@ class _Scene:
 
     def __init__(self, design: dict, fixture: Fixture) -> None:
         self.design = on_fixture(design, fixture)
-        self.generated = generate(self.design, until_marker=True)
+        self.generated = generate(self.design)
         self.preview = run(self.generated, self.design)
         self._removed: dict[int, list] = {}
         self._blamed = False
         self.part: int | None = None
+        self.marker: int | None = None
+        self._plane_cards: tuple[list[dict], dict[str, str]] | None = None
         self.joint: Joint | None = self.preview.joint
         self.location: Point | None
         try:
@@ -160,14 +184,15 @@ class _Scene:
 
     # ---- the panels -------------------------------------------------------------------------
 
-    def view(self, selected: str | None) -> TimelineView:
+    def view(self, selected: str | None, marker: int | None = None) -> TimelineView:
         """The whole of it: the panels' state, and the marks. ``"s3:1"`` selects one of the two processings of a pair."""
-        self.part = None
-        if selected and not selected.startswith("base:"):
+        self.part, self.marker = None, marker
+        if selected and not selected.startswith(("base:", "planes:")):
             selected, _, part = selected.partition(":")
             self.part = int(part) if part else None
         preview, design = self.preview, self.design
         self._blame_features()
+        planes, made_from = self._planes_used()
         state = {
             "status": preview.status,
             "errors": preview.errors,
@@ -191,6 +216,8 @@ class _Scene:
             "dimensions": self._dimensions(selected),
             "machining": self._machining(selected),
             "base": self._base(),
+            "planes": [{key: value for key, value in card.items() if key != "planes"} for card in planes],
+            "madeFrom": made_from,
             "anchors": {
                 step_id: {
                     "kind": getattr(anchor.kind, "name", str(anchor.kind)),
@@ -256,6 +283,73 @@ class _Scene:
             "error": (base.needs or self.preview.errors["base"]) if "base" in self.preview.errors else None,
         }
 
+    # ---- the planes the processings are made from -------------------------------------------
+
+    def _planes_used(self) -> tuple[list[dict], dict[str, str]]:
+        """A card for the planes of each processing, where no card before has the same ones, and what each processing uses.
+
+        They are those compas_timber was given (`runtime._Tracer`). A card stands before the processing
+        ``"<step or base>:<its place there>"``.
+        """
+        if self._plane_cards is not None:
+            return self._plane_cards
+        preview, cards, uses = self.preview, [], {}
+        seen = [
+            ([preview.planes[step["id"]]], step["fields"]["name"])
+            for step in self.design["steps"]
+            if step["id"] in preview.planes
+        ]
+        paired = {step["id"] for step in self.design["steps"] if STEP_KINDS[step["kind"]].get("parts")}
+        for owner in ("base", *(step["id"] for step in self.design["steps"])):
+            for index, (beam, feature) in enumerate(preview.features.get(owner, ())):
+                _, given = preview.made_from.get(id(feature), (None, ()))
+                planes: list[Plane] = []
+                for plane in given:
+                    if not any(_same_plane(plane, other) for other in planes):
+                        planes.append(plane)
+                if not planes:
+                    continue
+                place = f"{owner}:{index if owner == 'base' or owner in paired else 0}"
+                name = next((name for others, name in seen if _same_planes(planes, others)), None)
+                if name is None:
+                    count = {1: "plane", 2: "two planes", 6: "six planes"}.get(len(planes), f"{len(planes)} planes")
+                    role, label = self._planes_name(planes, beam)
+                    # one or two are named
+                    name = " ".join(filter(None, (role, label))) if len(planes) <= 2 else count  # noqa: PLR2004
+                    card = {"id": f"planes:{owner}:{index}", "before": place, "title": count, "label": label}
+                    cards.append({**card, "beam": role, "planes": planes})
+                    seen.append((planes, name))
+                uses.setdefault(place, name)
+        self._plane_cards = cards, uses
+        return self._plane_cards
+
+    def _planes_name(self, planes: list[Plane], beam: Any) -> tuple[str | None, str]:
+        """The beam they lie on, if they do, and what to call them."""
+        if len(planes) > 2:  # noqa: PLR2004 - a volume
+            return None, "around the crossing" if len(planes) == 6 else ""  # noqa: PLR2004
+        named = [self._plane_name(plane, beam) for plane in planes]
+        role = named[0][0] if len({role for role, _ in named}) == 1 else None
+        return role, " and ".join(label if role else " ".join(filter(None, (on, label))) for on, label in named)
+
+    def _plane_name(self, plane: Plane, beam: Any) -> tuple[str | None, str]:
+        """The beam a plane lies on, if on one, and its name: compas_timber's own, or the side of a beam it is."""
+        for attribute, name in _NAMED_PLANES.items():
+            with contextlib.suppress(Exception):  # it works them out, and not on every pair of beams
+                found = getattr(self.joint, attribute)
+                found = found if isinstance(found, (list, tuple)) else [found]
+                if any(_same_plane(plane, _as_plane(one)) for one in found):
+                    return None, name
+        # the other beam's side first: what the joint is cut to
+        beams = sorted(zip(self.design["roles"], self.preview.beams, strict=True), key=lambda one: one[1] is beam)
+        for indices in (range(4), range(4, 6)):
+            for role, other in beams:
+                for index in indices:
+                    if _same_plane(plane, _as_plane(other.ref_sides[index])):
+                        key = next((key for key in SIDES if side_index(self.joint, role, key) == index), None)
+                        # a joint of compas_timber that names no beams has no first side either: BTLx's own number
+                        return role, _SIDE_WORDS.get(key or "", f"{key} side" if key else f"RS{index + 1}")
+        return None, "between the beams"
+
     def _features_of(self, selected: str | None) -> list:
         """The processings of a step, or the one of the joint started from that ``base:<number>`` says."""
         if not selected:
@@ -285,8 +379,7 @@ class _Scene:
         return rows
 
     def _shown_steps(self) -> list[dict]:
-        marker = self.design.get("marker")
-        steps = self.design["steps"] if marker is None else self.design["steps"][:marker]
+        steps = self.design["steps"][: self.marker]
         return [step for step in steps if not step.get("suppressed")]
 
     # ---- the viewport -----------------------------------------------------------------------
@@ -316,6 +409,14 @@ class _Scene:
                 marks.extend(self._named_by(step))
         if selected and selected.startswith("base:"):
             marks.extend(self._removed_by(selected))
+        for card in self._planes_used()[0]:
+            if card["id"] == selected:
+                see_through = 0.45 if len(card["planes"]) == 1 else 0.12
+                for plane in card["planes"]:
+                    square = display.plane_mesh(plane, self.size, around=self.location)
+                    arrow = display.plane_arrow(plane, self.size, around=self.location)
+                    marks.append(TimelineMark(square, display.SELECTED_COLOR, see_through))
+                    marks.append(TimelineMark(arrow, display.SELECTED_COLOR, 1.0))
         return marks
 
     def _removed_by(self, step_id: str) -> list[TimelineMark]:

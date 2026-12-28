@@ -698,7 +698,7 @@ class Bridge:
             self._current = fixture
             self._view_timeline()
         self._send_timeline()
-        self._check_fixtures(runs)
+        self._check_fixtures(source)
 
         diagnostics = [
             _diagnostic_dict(d.message, d.severity, d.line) for d in diagnostics_from_result(result)
@@ -1032,6 +1032,8 @@ class Bridge:
                 return {"notice": None, "pick": self._point_at(action, data)}
             elif action == "ready":
                 self._send_timeline()
+            elif action == "slide":
+                self._slide(data)
             elif action == "show":
                 self._show_again()
             else:
@@ -1112,6 +1114,19 @@ class Bridge:
             self._view_timeline()
         self._send_timeline()
 
+    def _slide(self, data: dict) -> None:
+        """Show the timeline up to one of its cards, and what that card does; without one, all of it."""
+        timeline, before = self._timeline, self._timeline.drawn
+        at = data.get("at")
+        timeline.shown = None if at is None else {"at": at, "made": int(data["made"]), "steps": int(data["steps"])}
+        if timeline.drawn == before:  # a plane: nothing is cut before the next card
+            self._select_step(data.get("id"), data.get("part") or 0)
+            return
+        timeline.selected, timeline.part = data.get("id"), data.get("part") or 0
+        self._highlight_step()
+        if self._source is not None:
+            self._knob_runs.submit(self._source)
+
     def _show_again(self) -> None:
         """Draw the last Run once more, for a page that has just opened. Nothing Runs."""
         with self._run_lock:
@@ -1130,7 +1145,7 @@ class Bridge:
 
     def _view_timeline(self) -> None:
         """Work out what the timeline shows on the Fixture last Run, and draw it. Callers hold the run lock."""
-        design, fixture = self._timeline.design, self._current
+        design, fixture = self._timeline.drawn, self._current
         if not self._timeline.active or design is None or fixture is None:
             if self._view is not None:
                 self._view, self._refs = None, {}

@@ -705,8 +705,8 @@ def remove_role(design: dict, index: int) -> str:
 
 def side_index(joint, role, side):
     """The index (0-5, as ``ref_sides``) of a beam's side in a running joint, or None."""
-    beam = getattr(joint, role)
     try:
+        beam = getattr(joint, role)
         if side in ("joint_end", "far_end"):
             end, _ = beam.endpoint_closest_to_point(joint.location)
             at_start = end == "start"

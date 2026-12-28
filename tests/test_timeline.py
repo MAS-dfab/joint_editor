@@ -750,14 +750,19 @@ def test_an_undo_in_the_editor_puts_the_earlier_steps_back_in_the_fixture_file(e
     assert editor.design == _design()
 
 
-def test_an_edit_the_code_does_not_show_is_kept_and_run(editor):
+def test_the_timeline_is_shown_up_to_one_of_its_cards_and_the_file_stays(editor):
     editor.run()
+    first = editor.design["steps"][0]["id"]
 
-    editor.act("set_marker", index=1)
+    editor.act("slide", at=f"{first}:0", made=0, steps=1, id=first, part=0)
 
+    state = editor.until(lambda state: state["at"] == f"{first}:0" and state["view"])
+    assert state["selected"] == first
     assert editor.wire.last("rewrite") is None
-    assert editor.design["marker"] == 1
-    assert editor.until(lambda state: state["design"]["marker"] == 1 and state["view"])
+    assert editor.design == _design()
+
+    editor.act("slide", id=None)
+    assert editor.until(lambda state: state["at"] is None and state["view"])
 
 
 def test_a_broken_fixture_file_is_reported_and_left_alone(editor):

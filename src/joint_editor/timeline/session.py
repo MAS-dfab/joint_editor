@@ -59,6 +59,9 @@ class TimelineSession:
         self.selected: str | None = None
         # Which of its two processings, where the selected step is one in each beam.
         self.part = 0
+        # How far the timeline is shown: the number of processings of the joint started from and of steps, and the card
+        # it is `at`; None is all of it. Only looked at: nothing of it is in the design.
+        self.shown: dict[str, Any] | None = None
         # The role of the beam clicked in the view: the one a new step is for.
         self.beam: str | None = None
         # Which modules are shown as code though they may be timelines (ADR-0022).
@@ -96,7 +99,7 @@ class TimelineSession:
         # Only then is it an undo; with another design in the file, somebody put that there.
         text_only = module_path == self._module and stored == self._stored
         if module_path != self._module:
-            self.design, self.selected, self.beam = None, None, None
+            self.design, self.selected, self.beam, self.shown = None, None, None, None
         self._module, self._source, self._stored = module_path, source, stored
 
         # A module from before ADR-0024 has its own; put back by an undo, it is the one that wrote the text.
@@ -119,21 +122,30 @@ class TimelineSession:
         self.mode = TIMELINE if matches else LOCKED
         if not any(step["id"] == self.selected for step in design["steps"]):
             self.selected = None
+        if self.shown is not None and self.shown["steps"] > len(design["steps"]):
+            self.shown = None
         if self.beam not in design["roles"]:
             self.beam = None
         return earlier is not None
 
     def run_source(self, source: str) -> str:
-        """What to Run for `source`: itself, or only its steps before the marker where the timeline is rolled back."""
-        if not self.active or self.design is None or self.design.get("marker") is None:
+        """What to Run for `source`: itself, or only as much of it as is shown."""
+        if not self.active or self.design is None or self.shown is None:
             return source
-        return generate(self.design, until_marker=True).source
+        return generate(self.drawn, until_marker=True).source
+
+    @property
+    def drawn(self) -> dict | None:
+        """The design, with how far it is shown."""
+        if self.design is None:
+            return None
+        shown = self.shown or {"made": None, "steps": None}
+        return {**self.design, "made": shown["made"], "marker": shown["steps"]}
 
     def edit(self, action: str, data: dict[str, Any]) -> str | None:
         """The module's text after an action in the panels; `None` if it changes nothing.
 
-        The text can be the one there was, where only `design` changed: a
-        rolled back timeline writes the same module.
+        The text can be the one there was, where only `design` changed.
 
         Raises
         ------
@@ -169,7 +181,7 @@ class TimelineSession:
             history.redo.clear()
         history.merging = merge
         if added:
-            self.selected, self.part = added, 0
+            self.selected, self.part, self.shown = added, 0, None
         if after == self.design:
             return None
         self.design = after
@@ -219,6 +231,7 @@ class TimelineSession:
             "topology": self.design["topology"] if self.design else None,
             "selected": self.selected,
             "part": self.part,
+            "at": self.shown and self.shown["at"],
             "beam": self.beam if self.active else None,
             "canUndo": self.active and bool(history.undo),
             "canRedo": self.active and bool(history.redo),

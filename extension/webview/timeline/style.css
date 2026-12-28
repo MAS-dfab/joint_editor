@@ -590,7 +590,7 @@ textarea.jd-input {
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
-  gap: 3px;
+  gap: 6px;
   overflow: hidden;
   color: var(--je-muted);
   font-size: 11px;
@@ -649,6 +649,26 @@ textarea.jd-input {
 .jd-timeline .jd-add-button {
   height: 100%;
   padding: 10px;
+}
+
+/* After the bar: not made yet. */
+.jd-step.jd-rolled-back {
+  opacity: 0.35;
+}
+
+.jd-marker {
+  flex: none;
+  align-self: stretch;
+  width: 7px;
+  border-radius: 3px;
+  background: #eb6834;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.jd-marker:focus-visible {
+  outline: 2px solid var(--je-text);
+  outline-offset: 1px;
 }
 
 .jd-gap {

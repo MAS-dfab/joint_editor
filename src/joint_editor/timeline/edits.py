@@ -123,19 +123,17 @@ def _move_parameter(design: dict, data: dict, _selected: str | None) -> None:
 
 
 def _add_step(design: dict, data: dict, selected: str | None) -> str:
-    """Add a step after the selected one, or where the timeline is rolled back to; answers its id.
+    """Add a step after the selected one, or at the end; answers its id.
 
     It works on the beam `data` names, if it is a kind that works on one.
     """
-    steps, marker = design["steps"], design.get("marker")
+    steps = design["steps"]
     if selected is not None and any(step["id"] == selected for step in steps):
         position = _index(design, selected) + 1
     else:
-        position = len(steps) if marker is None else marker
+        position = len(steps)
     step = new_step(data["kind"], design, position, data.get("beam"))
     steps.insert(position, step)
-    if marker is not None and position <= marker:
-        design["marker"] = marker + 1
     return step["id"]
 
 
@@ -185,22 +183,13 @@ def _set_step(design: dict, data: dict, _selected: str | None) -> None:
 
 
 def _remove_step(design: dict, data: dict, _selected: str | None) -> None:
-    index, marker = _index(design, data["id"]), design.get("marker")
-    design["steps"].pop(index)
-    if marker is not None:
-        marker = marker - 1 if index < marker else marker
-        design["marker"] = None if marker >= len(design["steps"]) else marker
+    design["steps"].pop(_index(design, data["id"]))
 
 
 def _move_step(design: dict, data: dict, _selected: str | None) -> None:
     steps = design["steps"]
     step = steps.pop(_index(design, data["id"]))
     steps.insert(max(0, min(len(steps), data["to"])), step)
-
-
-def _set_marker(design: dict, data: dict, _selected: str | None) -> None:
-    marker = data.get("index")
-    design["marker"] = None if marker is None or marker >= len(design["steps"]) else max(0, int(marker))
 
 
 def _add_beam(design: dict, _data: dict, _selected: str | None) -> None:
@@ -243,7 +232,6 @@ EDITS = {
     "set_step": _set_step,
     "remove_step": _remove_step,
     "move_step": _move_step,
-    "set_marker": _set_marker,
     "add_beam": _add_beam,
     "remove_beam": _remove_beam,
 }

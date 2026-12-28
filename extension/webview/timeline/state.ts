@@ -71,7 +71,6 @@ export interface Design {
   beams: { faces: string }[];
   parameters: Parameter[];
   steps: Step[];
-  marker: number | null;
 }
 
 /** "ok", "error", "inactive" (its condition was false), "not_reached" (after an error), "skipped" */
@@ -111,11 +110,13 @@ export interface BridgeState {
   selected: string | null;
   /** Which of its two processings, where the selected step is one in each beam */
   part: number;
+  /** The card the timeline is shown up to ("start" is before the first), or null: all of it */
+  at: string | null;
   /** The role of the beam clicked in the view: the one a new step is for */
   beam: string | null;
   canUndo: boolean;
   canRedo: boolean;
-  view: Omit<DesignerState, "design" | "selected" | "part" | "beam" | "canUndo" | "canRedo"> | null;
+  view: Omit<DesignerState, "design" | "selected" | "part" | "at" | "beam" | "canUndo" | "canRedo"> | null;
   fixtures: { list: FixtureRow[]; chosen: string | null; form: FixtureForm | null };
   library: Existing[];
 }
@@ -146,6 +147,16 @@ export interface Base {
   error: string | null;
 }
 
+/** The planes a processing is made from, before it in the timeline; those a step makes have a card already. */
+export interface PlanesCard {
+  id: string;
+  /** The processing it stands before: "base:0", or a step's "s3:0" */
+  before: string;
+  title: string;
+  label: string;
+  beam: string | null;
+}
+
 /** An existing joint in the list. */
 export interface Existing {
   joint: string;
@@ -166,6 +177,7 @@ export interface DesignerState {
   design: Design;
   selected: string | null;
   part: number;
+  at: string | null;
   beam: string | null;
   canUndo: boolean;
   canRedo: boolean;
@@ -191,6 +203,9 @@ export interface DesignerState {
   machining: { beam: string; kind: string; label: string; cuts: boolean; values: [string, string, string][] }[];
   /** The joint of compas_timber this one starts from, if it does */
   base: Base | null;
+  planes: PlanesCard[];
+  /** The planes each processing is made from, by name: "base:0" or "s3:0" -> "butt plane" */
+  madeFrom: Record<string, string>;
   vocabulary: {
     stepKinds: Record<string, StepKind>;
     parameterKinds: Record<string, string>;
@@ -237,7 +252,7 @@ export function receive(next: BridgeState | null): void {
   const { design = null, view = null } = next ?? {};
   designer.state =
     next && design && view
-      ? { ...view, design, selected: next.selected, part: next.part, beam: next.beam, canUndo: next.canUndo, canRedo: next.canRedo }
+      ? { ...view, design, selected: next.selected, part: next.part, at: next.at, beam: next.beam, canUndo: next.canUndo, canRedo: next.canRedo }
       : null;
   designer.version += 1;
 }
