@@ -284,7 +284,7 @@ wheels = [
 [[package]]
 name = "compas-timber"
 version = "3.0.2+mas1"
-source = { git = "https://github.com/MAS-dfab/compas_timber.git?branch=miniproject27#0acf2b624026479a2c0a4fdf05d7dc8358ab94db" }
+source = { git = "https://github.com/MAS-dfab/compas_timber.git?branch=miniproject27#5dac0b6e1cff4f591311dd1336e3ef37f3239706" }
 dependencies = [
     { name = "compas" },
     { name = "compas-brep" },
