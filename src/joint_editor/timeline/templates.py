@@ -264,7 +264,7 @@ def existing(joint: str) -> dict:
     """A joint that starts from one of compas_timber's, with nothing added yet."""
     base = LIBRARY[joint]
     design = _design(f"My{joint}", base.help, base.topology)
-    design["base"] = {"joint": joint, "values": dict(base.starts)}
+    design["base"] = {"joint": joint, "values": {}}
     return design
 
 

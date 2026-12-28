@@ -94,7 +94,7 @@ def test_every_setting_can_be_set(joint, tmp_path):
         seen = view(after, fixture, None)
         assert seen.state["error"] is None, one["name"]
         now = next(s for s in seen.state["base"]["settings"] if s["name"] == one["name"])
-        assert now["given"] or (one["name"], value) in LIBRARY[joint].starts
+        assert now["given"]
 
 
 @pytest.mark.parametrize("joint", LIBRARY)
@@ -146,12 +146,9 @@ def test_a_profile_from_rhino_is_copied_into_the_joint(tmp_path):
 def test_a_number_can_be_set_and_left_to_the_joint_again():
     design = template("existing:TTenonMortiseJoint")
     after, _ = edited(design, "set_base_value", {"name": "width", "value": "25"})
-    assert after["base"]["values"] == {"tenon_shape": "square", "width": 25.0}
+    assert after["base"]["values"] == {"width": 25.0}
     after, _ = edited(after, "set_base_value", {"name": "width", "value": None})
-    assert after["base"]["values"] == {"tenon_shape": "square"}
-    after, _ = edited(after, "set_base_value", {"name": "tenon_shape", "value": "round"})
-    after, _ = edited(after, "set_base_value", {"name": "tenon_shape", "value": None})
-    assert after["base"]["values"] == {"tenon_shape": "square"}
+    assert after["base"]["values"] == {}
     with pytest.raises(EditError, match="not a number"):
         edited(design, "set_base_value", {"name": "width", "value": "wide"})
 

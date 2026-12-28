@@ -263,7 +263,7 @@ class _Scene:
         for one in base.settings:
             value = given.get(one.name, self.preview.base_values.get(one.name, one.default))
             shown = value if value is None or isinstance(value, (bool, str, list)) else round(float(value), 2)
-            settings.append({**one.data(), "value": shown, "given": one.name in given and (one.name, given[one.name]) not in base.starts})
+            settings.append({**one.data(), "value": shown, "given": one.name in given})
         processings = [
             {
                 "id": f"base:{index}",

@@ -85,7 +85,6 @@ class Existing:
     names_sides: bool = True  # has main_beam_ref_side_index and cross_beam_ref_side_index
     beams: tuple[str, tuple[BeamSpec, ...]] | None = None
     needs: str = ""  # what the beams have to be like, where it can't be made on any that meet so
-    starts: tuple[tuple[str, Value], ...] = ()  # settings the editor starts with, where not as the constructor does
 
 
 def _beams(name: str, main: tuple, cross: tuple, z_vector: tuple | None = None) -> tuple[str, tuple[BeamSpec, ...]]:
@@ -124,8 +123,6 @@ _TENON = (
     ),
     Setting("shape_radius", "Corner radius", "Only for corners set to radius.", "length", 0, 100),
 )
-#: Rectangular, as one draws a tenon; compas_timber's own are round.
-_SQUARE = (("tenon_shape", "square"),)
 _DOVETAIL = (
     Setting("length", "Length", "How far it reaches from the open side, where it is slid in.", "length", 1, 300),
     Setting("width", "Width", "How wide it is at its closed, narrow end.", "length", 1, 150),
@@ -213,7 +210,6 @@ LIBRARY: dict[str, Existing] = {
             "L",
             "A tenon on one beam sits in a mortise in the other.",
             _TENON,
-            starts=_SQUARE,
         ),
         Existing("TButtJoint", "Butt", "T", "The end of one beam stands against the side of the other.", (_MILL,)),
         Existing("TLapJoint", "Lap", "T", "Each beam gives up part of its thickness.", _LAP, names_sides=False),
@@ -265,7 +261,6 @@ LIBRARY: dict[str, Existing] = {
             "T",
             "A tenon on the end of one beam sits in a mortise in the other.",
             _TENON,
-            starts=_SQUARE,
         ),
         Existing(
             "TDovetailJoint",

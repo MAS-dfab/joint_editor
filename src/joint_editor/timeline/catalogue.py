@@ -389,7 +389,7 @@ STEP_KINDS = {
             Field("width", "Width", "expression", section="Size", unit="mm", help="Its short side, seen from the end of the beam"),
             Field("offset", "Offset across", "expression", "0", section="Options", unit="mm"),
             Field("rotation", "Rotation", "expression", "0", section="Options", unit="°"),
-            Field("shape", "Shape", "choice", "square", section="Options", options=(("square", "Square"), ("automatic", "Rounded, as milled"))),
+            Field("shape", "Shape", "choice", "round", section="Options", options=(("round", "Round"), ("square", "Square"), ("automatic", "Automatic"))),
             Field("lengthen", "Lengthen the beam as far as it needs", "bool", False, section="Options", help="Wood for the tenon, where the beam ends before the other one's side"),
         ],
     },
