@@ -40,15 +40,11 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 from typing import Any
 
-from compas.datastructures import Mesh
 from compas.geometry import Point
 from compas.geometry import Polyline
-from compas_brep import Brep
-from compas_brep import BrepEdge
 from compas_timber.model import TimberModel
 
 import debug
-from joint_editor.analysis import analyse
 from joint_editor.loader import AmbiguousJointClassError
 from joint_editor.loader import NoJointClassFoundError
 from joint_editor.loader import select_joint_class
@@ -88,6 +84,8 @@ __all__ = ["check", "evaluate", "run", "timeline_offers", "timeline_pick", "time
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from compas_brep import Brep
+    from compas_brep import BrepEdge
     from compas_timber.elements import Beam
 
     from joint_editor.fixture import Fixture
@@ -194,11 +192,6 @@ def _ref_side_frames(beam: Beam) -> tuple[RefSideFrame, ...]:
     )
 
 
-def _blank_mesh(beam: Beam) -> Mesh:
-    """The beam with no features: its blank box, so including any extension a joint added."""
-    return Mesh.from_shape(beam.blank)
-
-
 # Segments per curved Brep edge (a drilling's circle, say); a straight edge is
 # always its two end points.
 EDGE_SEGMENTS = 24
@@ -243,7 +236,6 @@ def _label_points(beams: list[Beam]) -> list[Point]:
 def _stale_result(fixture: Fixture, failure: SyntaxFailure | LoadFailure) -> RunResult:
     roles_by_index = _roles_by_index(fixture)
     blanks = [spec.to_beam() for spec in fixture.beams]
-    analysis = analyse(blanks, _beam_names(fixture))
     label_points = _label_points(blanks)
     beams = tuple(
         BeamResult(
@@ -251,19 +243,11 @@ def _stale_result(fixture: Fixture, failure: SyntaxFailure | LoadFailure) -> Run
             role=_role_at(roles_by_index, i),
             live=False,
             ref_sides=_ref_side_frames(beam),
-            blank=_blank_mesh(beam),
-            blank_edges=_brep_edges(Brep.from_box(beam.blank)),
             label_point=label_points[i],
         )
         for i, beam in enumerate(blanks)
     )
-    return RunResult(beams=beams, load_failure=failure, analysis=analysis)
-
-
-def _beam_names(fixture: Fixture) -> list[str]:
-    """Each beam's role, or its index where it has none, to label analysis marks with."""
-    roles = _roles_by_index(fixture)
-    return [_role_at(roles, i) or f"beam {i}" for i in range(len(fixture.beams))]
+    return RunResult(beams=beams, load_failure=failure)
 
 
 def run(
@@ -433,9 +417,7 @@ def _run_joint(joint_class: type, fixture: Fixture, collector: _DebugCollector, 
                 live=mesh is not None,
                 errors=tuple(errors),
                 ref_sides=_ref_side_frames(beam),
-                blank=_blank_mesh(beam),
                 edges=edges,
-                blank_edges=_brep_edges(Brep.from_box(beam.blank)),
                 label_point=label_points[i],
             )
         )
@@ -445,7 +427,6 @@ def _run_joint(joint_class: type, fixture: Fixture, collector: _DebugCollector, 
         debug_marks=tuple(collector.marks),
         debug_mark_failures=tuple(collector.failures),
         probes=tuple(collector.probes),
-        analysis=analyse(beams, _beam_names(fixture)),
     )
 
 

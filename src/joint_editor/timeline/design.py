@@ -184,15 +184,6 @@ def _values_between(kind, design, steps, a, b):
         "cut": {"beam": a, "plane": last_plane},
         "double_cut": {"beam": a, "plane_a": f"{b}.ref", "plane_b": f"{b}.ref", "reach": f"{b}.side_depth / 3", "turn_a": point, "turn_b": f"-{point}"},
         "lap": {"beam": b, "plane": f"{a}.ref", "width": f"{a}.side_depth", "depth": depth},
-        "pocket": {
-            "beam": b,
-            "top": f"{b}.ref",
-            "bottom": last_plane if planes else f"{b}.opp",
-            "side_a": f"{a}.ref",
-            "side_b": f"{a}.opp",
-            "end_a": f"{a}.front",
-            "end_b": f"{a}.back",
-        },
         "room": {"beam": b, "other": a, "side": "ref", "depth": f"{b}.side_depth / 2"},
         "slot": {"beam": a, "plane": f"{a}.ref", "offset": f"{a}.side_depth / 2", "depth": f"{b}.side_depth", "thickness": "20"},
         "drilling": {"beam": b, "through": JOINT, "along": f"{b}.front", "length": f"{b}.side_width + 40", "diameter": "16"},
@@ -214,7 +205,6 @@ def _values_between(kind, design, steps, a, b):
     if design["topology"] == "X":
         # The reference sides face each other here, so it is the front and back sides that close the other beam's width.
         starts["lap"] = {"beam": b, "side": "ref", "plane": f"{a}.front" if b != design["roles"][0] else f"{a}.back", "width": f"{a}.side_width", "depth": depth if lengths else f"{b}.side_depth / 2"}
-        starts["pocket"].update(side_a=f"{a}.front", side_b=f"{a}.back", end_a=f"{b}.front", end_b=f"{b}.back")
     return starts.get(kind, {})
 
 
@@ -521,12 +511,7 @@ def runs_along(plane, beam) -> bool:
 
 def _check_kind(kind, values):
     """What a kind of step needs besides each field being right."""
-    if kind == "pocket":
-        box = [values.get(key) for key in ("top", "bottom", "side_a", "side_b", "end_a", "end_b")]
-        twice = sorted({ref for ref in box if box.count(ref) > 1})
-        if twice:
-            raise ExpressionError(f"The pocket's box needs six different planes: {', '.join(twice)} is used twice")
-    elif kind == "double_cut" and values.get("plane_a") == values.get("plane_b") and str(values.get("turn_a", "0")).strip() == str(values.get("turn_b", "0")).strip():
+    if kind == "double_cut" and values.get("plane_a") == values.get("plane_b") and str(values.get("turn_a", "0")).strip() == str(values.get("turn_b", "0")).strip():
         raise ExpressionError("The two planes are the same: choose another one, or turn them differently")
     elif kind == "halfway" and values.get("a") == values.get("b"):
         raise ExpressionError("The two directions are the same: choose two different ones")

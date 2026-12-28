@@ -46,7 +46,7 @@ export const look = definePlugin({
   name: "look",
   setup(viewer: PluginViewer) {
     const { three } = viewer;
-    // The plugin API gives out neither the scene nor a moment before it is drawn; an object in it has both (see section.ts).
+    // The plugin API gives out neither the scene nor a moment before it is drawn; an object in it has both.
     const hook = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial());
     hook.frustumCulled = false;
     const dress = (scene: THREE.Scene): void => {

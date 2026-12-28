@@ -1390,16 +1390,9 @@ class _Generator:
                 self.write("middle = bottom_plane.closest_point(self.location)", level)
         for angle, axis in tips:
             self.write(f"bottom_plane.rotate(math.radians({self.expression(angle)}), side.{axis}, point=middle)", level)
-        self.write_box(["bottom_plane", "top_plane", *(self.plane(".".join(one)) for one in around)], level)
-        self.write_pocket_in(values, level)
-
-    def write_pocket(self, values, fields, level):
-        self.write_box([self.plane(values[key]) for key in ("top", "bottom", "side_a", "side_b", "end_a", "end_b")], level)
-        self.write_pocket_in(values, level)
-
-    def write_box(self, planes, level):
         self.imports.add("from compas_timber.geometry import polyhedron_from_box_planes")
-        self.write.call("volume = ", "polyhedron_from_box_planes", planes, level)
+        self.write.call("volume = ", "polyhedron_from_box_planes", ["bottom_plane", "top_plane", *(self.plane(".".join(one)) for one in around)], level)
+        self.write_pocket_in(values, level)
 
     def write_pocket_in(self, values, level, *limits):
         """The pocket that takes `volume` out of the step's beam."""

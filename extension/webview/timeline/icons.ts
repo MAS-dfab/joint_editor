@@ -51,7 +51,6 @@ export const STEP_ICONS: Record<string, Component> = {
   double_cut: Slice,
   lap: RectangleHorizontal,
   room: Inbox,
-  pocket: Inbox,
   slot: Columns2,
   drilling: Drill,
   tenon: Puzzle,

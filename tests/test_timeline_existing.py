@@ -164,12 +164,11 @@ def test_a_copy_takes_the_numbers_and_the_beams(tmp_path):
 
 
 KINDS = (*FEATURE_KINDS, *EXTENSION_KINDS)
-SHAPING = tuple(kind for kind in FEATURE_KINDS if kind != "pocket")
 
 
 @pytest.mark.parametrize("topology", ["L", "T", "X"])
 def test_a_processing_can_be_put_on_the_other_beam(topology):
-    for kind in SHAPING:
+    for kind in FEATURE_KINDS:
         if topology == "T" and kind in ("tenon", "dovetail", "step_joint", "drilling"):
             continue  # only the beam that ends there can have it, or be drilled
         if topology == "X" and kind in END_KINDS:
@@ -198,7 +197,7 @@ def test_what_is_offered_takes_wood_as_soon_as_it_is_added(topology, beam):
     for named in stock_fixtures(f"TOPO_{topology}"):
         found = offers(design, named.fixture, beam)
         assert set(found) == set(KINDS)  # nothing is left out, however the beams meet
-        for kind in SHAPING:
+        for kind in FEATURE_KINDS:
             if found[kind]:
                 continue
             after, added = edited(design, "add_step", {"kind": kind, "beam": beam})

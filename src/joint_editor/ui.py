@@ -26,8 +26,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 from typing import Any
 
-from joint_editor.environment import MISSING
-from joint_editor.environment import UNPACKAGED
 from joint_editor.knobs import NumberControl
 from joint_editor.panel import Button
 from joint_editor.panel import Choice
@@ -36,73 +34,36 @@ from joint_editor.panel import Readout
 from joint_editor.panel import Slider
 from joint_editor.panel import Toggle
 from joint_editor.probes import PROBE_LIMIT
-from joint_editor.result import ANALYSES
 from joint_editor.viewport import RENDER_MODES
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from collections.abc import Sequence
 
-    from joint_editor.environment import Origin
     from joint_editor.knobs import Knob
     from joint_editor.panel import Element
     from joint_editor.probes import Probe
     from joint_editor.result import JointParam
     from joint_editor.result import ProbeObservation
-    from joint_editor.result import RunResult
-    from joint_editor.stock import FixtureChoice
 
 # The elements this panel can hold, named because tests and any future
 # caller should reach them by the same names the renderer echoes back.
-GEOMETRY = "geometry"
-ENVIRONMENT = "environment"
-FIXTURE = "fixture"
 KNOB = "knob"
 PROBE = "probe"
 REF_SIDES = "ref_sides"
-FEATURES = "features"
 RENDER = "render"
-ANALYSIS = "analysis"
-# The groups, and where each is drawn. The ways of looking - labels, ref
-# sides, features, render mode, analysis - are the toolbar; what holds for
-# the session is the status bar; the joint's own parameters and whatever the
+# The groups, and where each is drawn. The ways of looking - ref sides,
+# render mode - are the toolbar; the joint's own parameters and whatever the
 # cursor is on are the card.
-STATUS = "status"
 DISPLAY = "display"
 PARAMS = "params"
 CURSOR = "cursor"
-LABELS = "labels"
-ANALYSIS_OFF = "off"
 # One element per joint parameter, under this prefix and the parameter's name.
 PARAM = "param:"
 SAVE_PARAMS = "save_params"
 # What an agent drew (ADR-0018), and the button that takes it away.
 AGENT = "agent"
 CLEAR_AGENT = "clear_agent"
-
-
-def _describe(result: RunResult) -> tuple[str, str]:
-    """What the geometry readout says about a Run, as (value, tone).
-
-    Live and Stale are the domain's own words (CONTEXT.md), so this uses them
-    rather than inventing a third vocabulary for the same state. Separated
-    from the panel itself because this - and not the plumbing - is the part
-    with a rule in it.
-    """
-    beams = len(result.beams)
-    if beams == 0:
-        return "no geometry", "muted"
-
-    live = sum(1 for beam in result.beams if beam.live)
-    stale = beams - live
-    if stale == 0:
-        return f"{beams} beam{'' if beams == 1 else 's'} live", "ok"
-    if live == 0:
-        # Every beam ghosted: the fuse has burned through and what is on
-        # screen is entirely from an older Run. A worse state than "some of
-        # this is out of date", and the tone vocabulary exists to say so.
-        return f"{stale} stale", "bad"
-    return f"{live} live · {stale} stale", "warn"
 
 
 def _observed(observations: Sequence[ProbeObservation]) -> tuple[str, str]:
@@ -143,55 +104,22 @@ class EditorPanel(Panel):
     def __init__(
         self,
         on_ref_sides: Callable[[bool], None] | None = None,
-        on_features: Callable[[bool], None] | None = None,
         on_render_mode: Callable[[str], None] | None = None,
         on_param: Callable[[str, Any], None] | None = None,
-        on_analysis: Callable[[str | None], None] | None = None,
-        on_labels: Callable[[bool], None] | None = None,
         on_save_params: Callable[[], None] | None = None,
         on_clear_agent: Callable[[], None] | None = None,
     ) -> None:
         super().__init__()
-        self.add_group(STATUS, "status")
         self.add_group(DISPLAY, "toolbar")
         self.add_group(PARAMS, "card", "Parameters")
         self.add_group(CURSOR, "card", "At cursor")
         self.add_group(AGENT, "card", "Agent")
-        # Which `compas_timber` the Runs import (ADR-0016). In the status
-        # bar, because it holds for the whole session rather than for one Run.
-        self._environment = self.add(
-            Readout(ENVIRONMENT, "compas_timber", value="checking", tone="muted", icon="package", mono="label"), STATUS
-        )
-        # What the beams are: the module's own Fixture, or a Stock Fixture
-        # standing in for one (ADR-0015). Said, because the two look alike
-        # in the viewport and only one of them is a file you can edit.
-        self._fixture = self.add(
-            Readout(FIXTURE, "Fixture", value="waiting for a Run", tone="muted", icon="file", mono="value"), STATUS
-        )
         # The indexed ref-side frames: what you need while picking a side,
         # and in the way of the joint the rest of the time.
-        self.add(Toggle(LABELS, "Beam roles", value=True, on_change=on_labels, icon="beam-roles"), DISPLAY)
         self.add(Toggle(REF_SIDES, "Reference sides", value=True, on_change=on_ref_sides, icon="ref-sides"), DISPLAY)
-        # How the beams are drawn - ways of looking, so like the ref sides
-        # they change the picture and never the Run. Off, Features shows each
-        # beam's blank: what the joint started from, extensions included.
-        self.add(Toggle(FEATURES, "Features", value=True, on_change=on_features, icon="features"), DISPLAY)
+        # How the beams are drawn: a way of looking, so like the ref sides it
+        # changes the picture and never the Run.
         self.add(Choice(RENDER, "Render", RENDER_MODES, on_change=on_render_mode), DISPLAY)
-        # compas_timber's geometry utilities, drawn for every pair of beams:
-        # what a joint asks of its beams to pick a side or a direction,
-        # shown rather than computed in your head (`joint_editor.analysis`).
-        self.add(
-            Choice(
-                ANALYSIS,
-                "Analysis",
-                (ANALYSIS_OFF, *ANALYSES),
-                on_change=lambda name: on_analysis(None if name == ANALYSIS_OFF else name) if on_analysis else None,
-            ),
-            DISPLAY,
-        )
-        # Whether what you are looking at is Live or Stale - a per-beam
-        # property the viewport shows by ghosting but never states.
-        self._geometry = self.add(Readout(GEOMETRY, "Geometry", value="waiting for a Run", tone="muted"), STATUS)
         # The Knob, when the cursor is on a variable that has one. Unlike
         # every other element here it comes and goes, so what it is *now* has
         # to be remembered to know whether the next one replaces it.
@@ -283,26 +211,6 @@ class EditorPanel(Panel):
                 self._on_param(name, round(value) if integral else value)
 
         return changed
-
-    def show_run(self, result: RunResult) -> None:
-        """Report a Run that reached the viewport."""
-        value, tone = _describe(result)
-        self._geometry.set(value, tone)
-
-    def show_environment(self, origin: Origin) -> None:
-        """Say which `compas_timber` the Runs import.
-
-        Quiet when it is an ordinary install of any kind, since that is the
-        normal state and the readout is there to be glanced at. Not when
-        there is no package behind it, or none at all: then the version a
-        Run used is something nobody can say.
-        """
-        tone = "warn" if origin.kind in (MISSING, UNPACKAGED) else "muted"
-        self._environment.set(origin.summary, tone)
-
-    def show_fixture(self, choice: FixtureChoice) -> None:
-        """Say which Fixture the Runs are using, or that there is none."""
-        self._fixture.set(choice.label, "warn" if choice.fixture is None else "muted")
 
     def show_knob(self, knob: Knob | None, on_change: Callable[[Any], None]) -> None:
         """Offer a control for the variable the cursor is on, or take the last one away.

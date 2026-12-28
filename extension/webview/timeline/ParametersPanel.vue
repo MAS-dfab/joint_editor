@@ -30,9 +30,6 @@
           @slide="(value) => send('set_parameter', { index, field: 'expression', value, merge: `slide:${index}` })"
         />
         <div class="jd-row jd-row-small">
-          <select :value="parameter.kind" title="What it is: the docstring's type" @change="set(index, 'kind', ($event.target as HTMLSelectElement).value)">
-            <option v-for="(label, key) in state.vocabulary.parameterKinds" :key="key" :value="key">{{ label }}</option>
-          </select>
           <label class="jd-check" title="An argument of the joint's constructor, saved with it - or a value worked out inside the joint">
             <input type="checkbox" :checked="parameter.exposed" @change="set(index, 'exposed', ($event.target as HTMLInputElement).checked)" />
             Argument
@@ -42,7 +39,6 @@
           <button title="Down" :disabled="index === state.design.parameters.length - 1" @click="send('move_parameter', { index, delta: 1 })"><ChevronDown class="size-3.5" /></button>
           <button class="jd-danger" title="Delete" @click="send('remove_parameter', { index })"><Trash2 class="size-3.5" /></button>
         </div>
-        <TextField class="jd-description" :model-value="parameter.description" placeholder="What it is, for the docstring" @commit="set(index, 'description', $event)" />
       </li>
     </ul>
     <div class="jd-actions">

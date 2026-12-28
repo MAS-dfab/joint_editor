@@ -4,9 +4,7 @@
  * Nothing about the joint is decided or kept here: the bridge sends a state,
  * the panels draw it, and what is done in them goes back as an action.
  */
-import "./panels.css";
 import "./style.css";
-import "./mas.css";
 
 import { definePlugin } from "@compas-dev/compas-threejs-ts";
 
@@ -19,9 +17,9 @@ export const timeline = definePlugin({
   name: "timeline",
   panels: { timeline: { component: Panels, side: "top" } },
   setup(viewer) {
-    const listen = ({ data }: MessageEvent<{ type?: string; state?: BridgeState; expertMode?: boolean; file?: OpenFile }>): void => {
+    const listen = ({ data }: MessageEvent<{ type?: string; state?: BridgeState; codeMode?: boolean; file?: OpenFile }>): void => {
       if (data?.type === "timeline") {
-        designer.expertMode = data.expertMode ?? false;
+        designer.codeMode = data.codeMode ?? false;
         if (data.file) designer.file = data.file;
         receive(data.state ?? null);
       }

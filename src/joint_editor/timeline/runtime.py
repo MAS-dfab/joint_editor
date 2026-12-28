@@ -24,10 +24,7 @@ from joint_editor.timeline.catalogue import makes
 from joint_editor.timeline.codegen import FILENAME
 from joint_editor.timeline.design import FEATURE_KINDS
 from joint_editor.timeline.design import REFERENCE_KINDS
-from joint_editor.timeline.design import STEP_KINDS
 from joint_editor.timeline.design import base_of
-from joint_editor.timeline.design import side_index
-from joint_editor.timeline.design import side_of
 
 TOPOLOGY_NAMES = {
     JointTopology.TOPO_UNKNOWN: None,
@@ -284,14 +281,6 @@ def run(generated, design) -> Preview:
                 del values[key]
         preview.step_values[step["id"]] = values
 
-    # Pockets: their box, in words
-    for step, _fields in checked.steps:
-        if step["kind"] == "pocket" and preview.status.get(step["id"]) == "error":
-            problem = _pocket_problem(joint, step, preview, design)
-            preview.errors[step["id"]] = problem or (
-                "The six planes don't close a box: each pair (top/bottom, sides, ends) must face each other across the pocket. (" + preview.errors[step["id"]] + ")"
-            )
-
     # The parameters' values
     for name in checked.parameters:
         owner = f"param:{name}"
@@ -361,45 +350,3 @@ def _message(error):
     if debug and debug not in text:
         text = f"{text}: {debug}"
     return text
-
-
-def _resolved_plane(joint, value, step_ids, preview):
-    """The plane a plane field's `value` names in a running joint, or None."""
-    side = side_of(value)
-    if side is not None:
-        index = side_index(joint, *side)
-        return None if index is None else getattr(joint, side[0]).ref_sides[index]
-    step_id = step_ids.get(value[1:])
-    return preview.planes.get(step_id)
-
-
-def _pocket_problem(joint, step, preview, design):
-    """Why a pocket's six planes make no box, in words, or None if it isn't that simple."""
-    if joint is None:
-        return None
-    labels = {field.key: field.label for field in STEP_KINDS["pocket"]["fields"]}
-    step_ids = {s["fields"].get("name"): s["id"] for s in design["steps"] if s["kind"] in REFERENCE_KINDS}
-    planes = {}
-    for key in ("top", "bottom", "side_a", "side_b", "end_a", "end_b"):
-        plane = _resolved_plane(joint, step["fields"].get(key, ""), step_ids, preview)
-        if plane is None:
-            return None
-        planes[key] = plane
-
-    def parallel(a, b):
-        return abs(abs(a.normal.unitized().dot(b.normal.unitized())) - 1) < 1e-6
-
-    for a, b in (("top", "bottom"), ("side_a", "side_b"), ("end_a", "end_b")):
-        pa, pb = planes[a], planes[b]
-        if not parallel(pa, pb):
-            continue
-        if abs(pa.normal.unitized().dot(pb.point - pa.point)) < 1e-6:
-            return f"{labels[a]} and {labels[b]} are the same plane, so the pocket has no room between them. Choose another plane, or give one of them an offset."
-    keys = list(planes)
-    for i, a in enumerate(keys):
-        for b in keys[i + 1 :]:
-            if {a, b} in ({"top", "bottom"}, {"side_a", "side_b"}, {"end_a", "end_b"}):
-                continue
-            if parallel(planes[a], planes[b]):
-                return f"{labels[a]} and {labels[b]} are parallel, so they can't close the box from two directions. {labels[a]} should face its own pair across the pocket."
-    return None

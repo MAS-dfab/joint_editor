@@ -76,7 +76,7 @@ events, since the same things change when the file is edited instead:
 `state` is everything the panels show. `rewrite` is the module's whole new
 text; the extension changes only the lines that differ. `highlight` is the
 selected step's lines, 1-based and inclusive. `show_code` asks for the
-module's text to be brought up: the viewport was put in expert mode (ADR-0022).
+module's text to be brought up: the viewport was switched to code (ADR-0022).
 
     -> {"id": 9, "cmd": "shutdown"}
     <- {"id": 9, "ok": true}
@@ -382,12 +382,9 @@ class Bridge:
         # one by the time anyone can flip it.
         self._panel = EditorPanel(
             on_ref_sides=self._show_ref_sides,
-            # Lambdas because the viewport they reach is made after the panel.
-            on_features=lambda shown: self._viewport.show_features(shown),  # noqa: PLW0108
+            # A lambda because the viewport it reaches is made after the panel.
             on_render_mode=lambda mode: self._viewport.set_render_mode(mode),  # noqa: PLW0108
             on_param=self._turn_param,
-            on_analysis=lambda name: self._viewport.set_analysis(name),  # noqa: PLW0108
-            on_labels=lambda shown: self._viewport.show_labels(shown),  # noqa: PLW0108
             on_save_params=self._save_params,
             on_clear_agent=self.handle_agent_clear,
         )
@@ -406,7 +403,6 @@ class Bridge:
         logger.info(
             "compas_timber: %s, importing from %s", self.origin.summary, self.origin.location or "nowhere"
         )
-        self._panel.show_environment(self.origin)
         self._viewport = Viewport.connect(
             host=host, port=port, custom_frontend=custom_frontend, panel=self._panel
         )
@@ -684,10 +680,6 @@ class Bridge:
             )
             if pushed:
                 self._viewport.push(result)
-                # Told about the push rather than the Run: a Run the fuse
-                # withheld changed nothing on screen, and a panel announcing
-                # it would be describing geometry nobody is looking at.
-                self._panel.show_run(result)
                 # A timeline has its own panel for these, which writes them into the joint.
                 params = () if self._timeline.active else result.params
                 self._panel.show_params(params, unsaved=len(self._param_overrides), zero_reach=_section(fixture))
@@ -747,7 +739,6 @@ class Bridge:
         except Exception as exc:  # noqa: BLE001 - any unreadable Fixture is one diagnostic
             logger.warning("fixture %s did not load: %s", fixture_path, exc)
             return None, [_diagnostic_dict(f"fixture: {exc}", "error")]
-        self._panel.show_fixture(choice)
         fixture = choice.fixture
         if fixture is None:
             logger.info("no fixture for %s: %s", Path(module_path).name, choice.problem)
@@ -1065,7 +1056,7 @@ class Bridge:
         if before is not None and "start" in before["beams"][0]:
             drawn = _drawn_beams(before, fixture_file.own_fixtures(self._fixture_path))
         after = self._timeline.edit(action, data)
-        if action == "expert":
+        if action == "to_code":
             self._wire.send({"event": "show_code", "path": self._module_path})
         if after is not None and self._timeline.design is not None:
             if drawn is not None:
@@ -1085,7 +1076,7 @@ class Bridge:
             self._send_timeline()
             return
         if self._timeline.active != was_active:
-            # Between no-code and expert (ADR-0022): the Knob and the Probe are the code's.
+            # Between no-code and code (ADR-0022): the Knob and the Probe are the code's.
             self._refresh_cursor()
         self._highlight_step()
         self._knob_runs.submit(self._source)

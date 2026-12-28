@@ -54,27 +54,23 @@ self._ref_sides = self.add(
 Nothing in the browser changes. The next poll draws it.
 
 `add(element, group)` puts it in a group, and `add_group(name, slot, title)`
-says where that group is drawn. There are three slots (`panel.SLOTS`), one
+says where that group is drawn. There are two slots (`panel.SLOTS`), one
 container each in the overlay:
 
 | slot | where | holds (`ui.py`) |
 |---|---|---|
-| `toolbar` | one bar, top centre | `DISPLAY`: the ways of looking, then the section plugin's controls |
-| `status` | full-width bar along the bottom | `STATUS`: compas_timber, the Fixture, Geometry, and "bridge offline" |
-| `card` | bottom left, above the status bar | `PARAMS` ("Parameters"), then `CURSOR` ("At cursor") |
+| `toolbar` | one bar at the top | `DISPLAY`: the ways of looking |
+| `card` | bottom left | `PARAMS` ("Parameters"), then `CURSOR` ("At cursor") |
 
 In the card a group is a section headed by its title, with an optional
 detail chip (`set_detail`, e.g. "line 119"); a section with nothing in it is
 hidden, and so is a card with no visible section. A group nobody declared goes
 in the card, untitled. A renderer is told its slot where that changes the
 drawing: a `Toggle` with an `icon` is an icon button in the toolbar and a
-checkbox elsewhere, and a `Readout` in the status bar is its value with the
-label as a tooltip, unless `mono="label"` says the label is the name.
+checkbox elsewhere.
 
-The section plugin (`extension/webview/section.ts`) draws into the toolbar
-through a Vue `Teleport` to `.je-toolbar-plugins`, with the overlay's classes,
-so one stylesheet styles both. The arrange plugin's "reset moved beams" button
-is teleported to `<body>` and sits bottom centre, above the status bar. Colours are `--je-*` tokens
+The arrange plugin's "reset moved beams" button
+is teleported to `<body>` and sits bottom centre. Colours are `--je-*` tokens
 in `overlay.css`, read from VS Code's theme variables with Dark Modern
 fallbacks for the browser path.
 

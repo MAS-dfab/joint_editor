@@ -13,7 +13,7 @@
         :title="tooltip(row)"
         @click="choose(row)"
       >
-        <span class="jd-dot" :class="`jd-dot-${row.status}`" />
+        <span v-if="row.status === 'error' && !impossible(row)" class="jd-dot jd-dot-error" />
         {{ row.name }}
       </button>
     </div>

@@ -98,35 +98,16 @@ export interface FixtureForm {
   beams: { role: string; width: number; height: number }[];
 }
 
-/** One trial: a Fixture at one column, and how the joint came out there (ADR-0025). */
-export interface TrialCell {
-  status: "ok" | "error";
-  message: string | null;
-}
-
-/** The joint run on every Fixture and preset, at each parameter's low and high (ADR-0025). */
-export interface Trials {
-  /** "stale": the code changed since they ran, so what is there is of other code */
-  status: "idle" | "running" | "done" | "stale" | "stopped";
-  done: number;
-  total: number;
-  rows: { id: string; name: string; kind: "own" | "stock" | "preset" }[];
-  /** The joint as it is first, then one parameter moved at a time */
-  columns: { id: string; label: string }[];
-  /** row id -> column id -> how it came out */
-  cells: Record<string, Record<string, TrialCell>>;
-  /** The trial drawn in the view instead of a Fixture of the strip: [row id, column id] */
-  viewing: [string, string] | null;
-}
-
 /** What the bridge sends after each Run and each action (`timeline` in joint_editor.server). */
 export interface BridgeState {
   /** A timeline, one changed by hand since, or code that never had one (ADR-0020) */
   mode: "timeline" | "locked" | "code";
-  /** Put in expert mode: worked on as code, timeline or not (ADR-0022) */
-  expert: boolean;
+  /** Switched to code: worked on as code, timeline or not (ADR-0022) */
+  asCode: boolean;
   module: string | null;
   design: Design | null;
+  /** How its beams meet, also where it was edited by hand and there is no design to show */
+  topology: string | null;
   selected: string | null;
   /** Which of its two processings, where the selected step is one in each beam */
   part: number;
@@ -136,7 +117,6 @@ export interface BridgeState {
   canRedo: boolean;
   view: Omit<DesignerState, "design" | "selected" | "part" | "beam" | "canUndo" | "canRedo"> | null;
   fixtures: { list: FixtureRow[]; chosen: string | null; form: FixtureForm | null };
-  trials: Trials;
   library: Existing[];
 }
 
@@ -246,10 +226,10 @@ export const designer = reactive<{
   picking: Picking | null;
   /** Why the last action was not done, in words */
   notice: string | null;
-  /** The `jointEditor.expertMode` setting: whether the No-code / Expert switch is offered */
-  expertMode: boolean;
+  /** The `jointEditor.codeMode` setting: whether the no-code / code switch is offered */
+  codeMode: boolean;
   file: OpenFile;
-}>({ bridge: null, state: null, version: 0, picking: null, notice: null, expertMode: false, file: { looking: false, path: null, mine: [] } });
+}>({ bridge: null, state: null, version: 0, picking: null, notice: null, codeMode: false, file: { looking: false, path: null, mine: [] } });
 
 /** Takes a state from the bridge, or forgets the last one. */
 export function receive(next: BridgeState | null): void {
@@ -263,7 +243,7 @@ export function receive(next: BridgeState | null): void {
 }
 
 /** The colours of the beams in the view, by role (as Python's display.BEAM_COLORS). */
-export const BEAM_COLORS = ["#f3cf72", "#86bbe6", "#9fcf8a", "#d9a0c8", "#c9a37e", "#8fd0c9"];
+const BEAM_COLORS = ["#f3cf72", "#86bbe6", "#9fcf8a", "#d9a0c8", "#c9a37e", "#8fd0c9"];
 
 export function roleColor(role: string): string {
   const index = designer.state?.design.roles.indexOf(role) ?? -1;

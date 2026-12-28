@@ -57,15 +57,11 @@ function element(tag, className, parent) {
   return node;
 }
 
-// The icons a Python element may name (`Toggle.icon`, `Readout.icon`). An
+// The icons a Python element may name (`Toggle.icon`). An
 // unknown name falls back to the element's label, never to nothing.
 const SVG = '<svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">';
 const ICONS = {
-  "beam-roles": `${SVG}<path d="M2 3h7l5 5-5 5H2z"/><circle cx="5.5" cy="8" r="1"/></svg>`,
   "ref-sides": `${SVG}<path d="M3 13V3"/><path d="M3 13h10"/><path d="M3 13l6-6"/></svg>`,
-  features: `${SVG}<path d="M2 5h12v6H2z"/><path d="M7 5v3h3V5"/></svg>`,
-  package: `${SVG}<path d="M8 1.5l5.5 3v7L8 14.5l-5.5-3v-7z"/><path d="M2.5 4.5L8 7.5l5.5-3"/><path d="M8 7.5v7"/></svg>`,
-  file: `${SVG}<path d="M4 1.5h5l3 3v10H4z"/><path d="M9 1.5v3h3"/></svg>`,
 };
 
 /** `node` shows icon `name`, or `fallback` as text when there is no such icon. */
@@ -94,18 +90,13 @@ function setFill(input) {
  * draw differently there.
  */
 const RENDERERS = {
-  readout(root, spec, post, slot) {
-    // In the status bar a readout is its value, with the label as a tooltip -
-    // unless the label is itself the name (`mono: "label"`), then both show.
-    const mark = element("span", slot === "status" && spec.icon ? "je-icon" : "je-dot", root);
+  readout(root) {
+    element("span", "je-dot", root);
     const label = element("span", "je-label", root);
     const value = element("span", "je-value", root);
     return (s) => {
       root.dataset.tone = s.tone;
-      root.title = slot === "status" ? `${s.label}: ${s.value}` : "";
-      if (mark.className === "je-icon") setIcon(mark, s.icon, "");
       label.textContent = s.label;
-      label.hidden = slot === "status" && s.mono !== "label";
       label.classList.toggle("je-mono", s.mono === "label");
       value.textContent = s.value;
       value.classList.toggle("je-mono", s.mono === "value");
@@ -236,7 +227,7 @@ function scrollingRow(bar) {
   };
   row.addEventListener("scroll", update, { passive: true });
   new ResizeObserver(update).observe(row);
-  // Python's elements and the section plugin's controls come and go.
+  // Python's elements come and go.
   new MutationObserver(update).observe(row, { childList: true, subtree: true, attributes: true });
   update();
   return row;
@@ -267,9 +258,8 @@ function start() {
   }
   document.documentElement.classList.add("je-chrome-hidden");
 
-  // One container per slot (`panel.SLOTS`). The toolbar's row ends in a mount
-  // point for the viewer's section plugin, so one bar holds every way of
-  // looking; the row scrolls sideways when the tab is narrower than it.
+  // One container per slot (`panel.SLOTS`). The toolbar's row scrolls
+  // sideways when the tab is narrower than it.
   const overlay = element("div", "je-overlay", document.body);
   const toolbar = element("div", "je-toolbar", overlay);
   toolbar.setAttribute("role", "toolbar");
@@ -277,12 +267,7 @@ function start() {
   const slots = {
     toolbar: scrollingRow(toolbar),
     card: element("div", "je-card", overlay),
-    status: element("div", "je-status", overlay),
   };
-  slots.status.setAttribute("role", "status");
-  const plugins = element("div", "je-toolbar-plugins", slots.toolbar);
-  const offline = element("span", "je-offline", slots.status);
-  offline.textContent = "bridge offline";
 
   // One section per group, in its slot, in the order Python declared them.
   // In the card a section is headed by the group's title and detail.
@@ -297,7 +282,7 @@ function start() {
     const title = element("span", "je-group-title", head);
     const detail = element("span", "je-group-detail", head);
     const body = element("div", "je-group-body", section);
-    container.insertBefore(section, container === slots.toolbar ? plugins : container === slots.status ? offline : null);
+    container.appendChild(section);
     group = { section, head, title, detail, body, slot: spec.slot in slots ? spec.slot : "card" };
     groups.set(spec.name, group);
     return group;
@@ -317,7 +302,7 @@ function start() {
     // to re-render even if the version has not moved since.
     version = null;
   };
-  // On the overlay, so it covers all three containers.
+  // On the overlay, so it covers both containers.
   overlay.addEventListener("pointerdown", (event) => {
     const node = event.target.closest("[data-element-id]");
     held = node ? node.dataset.elementId : null;

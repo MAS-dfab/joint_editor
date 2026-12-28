@@ -396,7 +396,7 @@ UNFINISHED = {
 
 
 @pytest.mark.parametrize("beam", ["main_beam", "cross_beam"])
-@pytest.mark.parametrize("kind", ["extend", "cut", "double_cut", "lap", "pocket", "slot", "drilling", "tenon"])
+@pytest.mark.parametrize("kind", ["extend", "cut", "double_cut", "lap", "slot", "drilling", "tenon"])
 def test_a_step_works_on_the_chosen_beam(kind, beam):
     design = _design()
     design["steps"] = []
@@ -567,10 +567,10 @@ def test_a_slider_drag_is_one_step_to_undo():
     assert session.edit("undo", {}) == _source("tenon_mortise")
 
 
-def test_expert_mode_is_the_code_and_going_back_takes_its_numbers_along():
+def test_code_mode_is_the_code_and_going_back_takes_its_numbers_along():
     before = _source("notched_t_butt")
     session = _session(before, _design("notched_t_butt"))
-    session.edit("expert", {})
+    session.edit("to_code", {})
     assert not session.active
     assert session.edit("add_step", {"kind": "plane"}) is None
 
@@ -585,15 +585,15 @@ def test_expert_mode_is_the_code_and_going_back_takes_its_numbers_along():
 def test_looking_at_the_code_and_going_back_leaves_the_file_alone():
     session = _session()
 
-    session.edit("expert", {})
+    session.edit("to_code", {})
 
     assert session.edit("back_to_timeline", {}) is None
     assert session.active
 
 
-def test_expert_mode_is_one_modules_own():
+def test_code_mode_is_one_modules_own():
     session = _session()
-    session.edit("expert", {})
+    session.edit("to_code", {})
 
     session.follow("other.py", _source(), _design())
     assert session.active
@@ -904,13 +904,13 @@ def test_an_older_file_of_three_beams_is_drawn_on_them(editor):
     assert _third_beam(editor) == third
 
 
-def test_expert_mode_is_the_codes_and_its_numbers_come_back(editor):
+def test_code_mode_is_the_codes_and_its_numbers_come_back(editor):
     editor.open(_design("notched_t_butt"))
     editor.run()
 
-    editor.act("expert")
+    editor.act("to_code")
     assert editor.wire.last("show_code")["path"] == str(editor.path)
-    assert editor.until(lambda state: state["expert"])["design"] is None
+    assert editor.until(lambda state: state["asCode"])["design"] is None
 
     editor.source = _by_hand(editor.source, ("mill_depth=20", "mill_depth=35"))
     editor.run()

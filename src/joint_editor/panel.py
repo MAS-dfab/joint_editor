@@ -76,7 +76,7 @@ MAIN_GROUP = "main"
 # Where on the viewport a group is drawn. The renderer has one container per
 # slot (`overlay.js`), and draws a type differently where the slot needs it -
 # a toggle is an icon button in the toolbar and a checkbox in the card.
-SLOTS = ("toolbar", "status", "card")
+SLOTS = ("toolbar", "card")
 
 
 class Group:
@@ -173,18 +173,14 @@ class Readout(Element):
         value: str = "",
         tone: str = "muted",
         *,
-        icon: str | None = None,
         mono: str | None = None,
     ) -> None:
         super().__init__(id, label)
         self._check_tone(tone)
         self.value = value
         self.tone = tone
-        # Drawn instead of the tone dot where the slot has room for an icon.
-        self.icon = icon
         # Which of the two texts is a Python name - "label" or "value" - and
-        # so set in mono. In the status bar a readout shows its value with
-        # the label as a tooltip, unless the label is that name.
+        # so set in mono.
         self.mono = mono
 
     @classmethod
@@ -206,8 +202,7 @@ class Readout(Element):
 
     def props(self) -> dict:
         """The text and its tone, and how to draw them when that was said."""
-        extra = {key: value for key, value in (("icon", self.icon), ("mono", self.mono)) if value is not None}
-        return {"value": self.value, "tone": self.tone, **extra}
+        return {"value": self.value, "tone": self.tone, **({"mono": self.mono} if self.mono else {})}
 
 
 class Toggle(Element):

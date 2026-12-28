@@ -94,10 +94,10 @@
           "default": ".fixture.json",
           "description": "Filename suffix identifying a Joint Module's paired Fixture, e.g. \"my_joint.py\" + \"my_joint.fixture.json\"."
         },
-        "jointEditor.expertMode": {
+        "jointEditor.codeMode": {
           "type": "boolean",
           "default": false,
-          "description": "Show the No-code / Expert switch under the viewport, to work on a timeline joint's code. Off, only No-code is offered; a joint edited by hand can still be brought back to No-code."
+          "description": "Show the no-code / code switch under the viewport, to work on a timeline joint's code. Off, there is no switch; a joint edited by hand can still be brought back to its steps."
         },
         "jointEditor.viewportLocation": {
           "type": "string",

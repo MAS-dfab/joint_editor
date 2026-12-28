@@ -1,13 +1,256 @@
-/* ---- Shared: fields, rows, buttons ------------------------------------------------- */
+/* How everything over the view looks: the bar on top, the panels on the right, the beams and the timeline below.
+ *
+ * White, one typeface, lower case, thin lines. What can be clicked stands between slashes and is struck through
+ * under the pointer, as on kangoananya.github.io. Pink is only for what is chosen, and for the wood it takes.
+ * Everything here starts with `jd-`; `je-` is the toolbar's (overlay.css). */
 
-.jd-panel {
+@import "@fontsource/roboto-mono/latin-400.css";
+@import "@fontsource/roboto-mono/latin-500.css";
+
+html:root {
+  --je-surface: #ffffff;
+  --je-border: #d9d9d9;
+  --je-text: #333333;
+  --je-muted: #767676;
+  --je-control: #f5f5f5;
+  --je-track: #e4e4e4;
+  --je-on: #333333;
+  --je-on-text: #ffffff;
+  --je-ok: #7b9a5b;
+  --je-warn: #b57a00;
+  --je-bad: #c62828;
+  --je-idle: #b5b5b5;
+  --je-font: "Roboto Mono", ui-monospace, monospace;
+  --je-mono: "Roboto Mono", ui-monospace, monospace;
+  --je-shadow: none;
+  --je-link: #9b2226;
+  --je-pink: #ff1493;
+  --je-column: 290px;
+}
+
+::selection {
+  background: var(--je-pink);
+  color: #ffffff;
+}
+
+.jd-theme {
+  box-sizing: border-box;
+  color: var(--je-text);
+  font-family: var(--je-font);
+  line-height: 1.35;
+}
+
+.jd-theme *,
+.jd-theme *::before {
+  box-sizing: border-box;
+}
+
+/* The icons' two sizes. */
+.jd-theme .size-4 {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.jd-theme .size-3\.5 {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+/* ---- Where they are ------------------------------------------------------------------ */
+
+.jd-dock {
+  position: fixed;
+  z-index: 1102;
+  background: var(--je-surface);
+  box-shadow: var(--je-shadow);
+  font-size: 12px;
+}
+
+/* The overlay's own card is the code's: a timeline has its panels instead. */
+.jd-on-timeline .je-card {
+  display: none;
+}
+
+.jd-dock-head {
+  display: flex;
+  align-items: center;
+}
+
+.jd-modes {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  margin-left: auto;
+  padding: 4px 8px;
+}
+
+.jd-modes button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.jd-timeline-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.jd-for-beam {
+  max-width: 110px;
+  font-size: 11.5px;
+}
+
+/* ---- Fixtures ------------------------------------------------------------------------- */
+
+.jd-fixtures {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  min-height: 36px;
+  padding: 4px 8px;
+}
+
+.jd-fixtures-title {
+  flex: none;
+  color: var(--je-muted);
+}
+
+.jd-fixture-list {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.jd-fixture {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--je-border);
+  background: none;
+  color: inherit;
+  padding: 4px 8px;
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.jd-fixture:hover {
+  background: var(--je-control);
+}
+
+.jd-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  background: var(--je-idle);
+}
+
+.jd-dot-error {
+  background: var(--je-bad);
+}
+
+.jd-fixture-form {
+  position: fixed;
+  z-index: 1103;
+  right: 12px;
+  bottom: calc(42px + var(--je-dock, 0px));
   display: flex;
   flex-direction: column;
   gap: 8px;
-  width: 100%;
-  min-width: 0;
-  font-size: 13px;
+  width: 270px;
+  border: 1px solid var(--je-border);
+  background: var(--je-surface);
+  padding: 10px;
+  font-size: 12px;
+  box-shadow: var(--je-shadow);
 }
+
+.jd-fixture-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 64px 10px 64px;
+  align-items: center;
+  gap: 6px;
+}
+
+.jd-fixture-row .jd-wide {
+  grid-column: 2 / -1;
+}
+
+.jd-tool {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  border: none;
+  background: none;
+  color: inherit;
+  padding: 5px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.jd-tool:hover:not(:disabled),
+.jd-tool[aria-expanded="true"] {
+  background: var(--je-control);
+}
+
+/* ---- What to know about the file, over the timeline ----------------------------------- */
+
+.jd-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-top: 1px solid var(--je-border);
+  padding: 6px 10px;
+}
+
+.jd-banner > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.jd-banner-bad {
+  color: var(--je-bad);
+}
+
+.jd-button {
+  flex: none;
+  border: 1px solid var(--je-border);
+  background: var(--je-control);
+  color: var(--je-text);
+  padding: 4px 10px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.jd-button.jd-primary {
+  border-color: var(--je-on);
+  background: var(--je-on);
+  color: var(--je-on-text);
+}
+
+/* ---- The timeline ------------------------------------------------------------------------ */
+
+.jd-timeline {
+  display: flex;
+  gap: 8px;
+  padding: 6px 8px;
+}
+
+/* A Fixture that ships with the editor: to read, not to change. */
+.jd-fixture-form .jd-input:disabled {
+  border-color: transparent;
+  background: none;
+  opacity: 0.75;
+}
+
+/* ---- Shared: fields, rows, buttons ------------------------------------------------- */
 
 .jd-field {
   display: flex;
@@ -17,7 +260,7 @@
 }
 
 .jd-field > span {
-  color: var(--muted-foreground);
+  color: var(--je-muted);
   font-size: 12px;
 }
 
@@ -27,10 +270,9 @@
   width: 100%;
   min-width: 0;
   height: 1.9rem;
-  border: 1px solid var(--input);
-  border-radius: 0.5rem;
-  background: var(--secondary);
-  color: var(--foreground);
+  border: 1px solid var(--je-border);
+  background: var(--je-control);
+  color: var(--je-text);
   padding: 0.2rem 0.5rem;
   font: inherit;
   outline: none;
@@ -47,7 +289,6 @@ textarea.jd-input {
 }
 
 .jd-mono {
-  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
   font-size: 12px;
 }
 
@@ -65,12 +306,6 @@ textarea.jd-input {
 .jd-grow {
   flex: 1;
   min-width: 0;
-}
-
-.jd-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
 }
 
 .jd-check {
@@ -92,10 +327,9 @@ textarea.jd-input {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  border: 1px solid var(--border);
-  border-radius: 0.5rem;
-  background: var(--secondary);
-  color: var(--foreground);
+  border: 1px solid var(--je-border);
+  background: var(--je-control);
+  color: var(--je-text);
   padding: 3px 8px;
   font: inherit;
   cursor: pointer;
@@ -123,7 +357,7 @@ textarea.jd-input {
 
 .jd-hint {
   margin: 0;
-  color: var(--muted-foreground);
+  color: var(--je-muted);
   font-size: 12px;
 }
 
@@ -131,7 +365,6 @@ textarea.jd-input {
 .jd-warning,
 .jd-note {
   margin: 0;
-  border-radius: 0.5rem;
   padding: 4px 8px;
   font-size: 12px;
   white-space: pre-wrap;
@@ -150,31 +383,20 @@ textarea.jd-input {
 }
 
 .jd-note {
-  background: var(--secondary);
-  color: var(--muted-foreground);
+  background: var(--je-control);
+  color: var(--je-muted);
 }
 
 .jd-panel code {
   font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
-  font-size: 12px;
 }
 
 /* ---- Setup ------------------------------------------------------------------------- */
-
-.jd-beam {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  border-left: 4px solid;
-  border-radius: 8px;
-  padding: 6px 0 6px 8px;
-}
 
 .jd-swatch {
   flex-shrink: 0;
   width: 12px;
   height: 12px;
-  border-radius: 50%;
 }
 
 /* ---- Parameters -------------------------------------------------------------------- */
@@ -192,8 +414,7 @@ textarea.jd-input {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  border: 1px solid var(--border);
-  border-radius: 0.6rem;
+  border: 1px solid var(--je-border);
   padding: 6px;
 }
 
@@ -212,25 +433,13 @@ textarea.jd-input {
 
 .jd-equals,
 .jd-value {
-  color: var(--muted-foreground);
-  font-family: ui-monospace, Consolas, monospace;
+  color: var(--je-muted);
   font-size: 12px;
   white-space: nowrap;
 }
 
-.jd-row-small select {
-  width: auto;
-  height: 1.6rem;
-  font-size: 12px;
-}
-
-.jd-description {
-  height: 1.6rem;
-  font-size: 12px;
-}
-
 .jd-help summary {
-  color: var(--muted-foreground);
+  color: var(--je-muted);
   font-size: 12px;
   cursor: pointer;
 }
@@ -245,7 +454,7 @@ textarea.jd-input {
 
 .jd-help dd {
   margin: 0;
-  color: var(--muted-foreground);
+  color: var(--je-muted);
 }
 
 .jd-help p {
@@ -261,15 +470,6 @@ textarea.jd-input {
   gap: 6px;
 }
 
-.jd-timeline-add {
-  position: relative;
-  flex: none;
-}
-
-.jd-add-button {
-  padding: 6px;
-}
-
 .jd-add-menu {
   position: fixed;
   z-index: 3000;
@@ -277,10 +477,9 @@ textarea.jd-input {
   flex-direction: column;
   gap: 2px;
   min-width: 170px;
-  border: 1px solid var(--border);
-  border-radius: 0.6rem;
-  background: var(--popover);
-  color: var(--popover-foreground);
+  border: 1px solid var(--je-border);
+  background: var(--je-surface);
+  color: var(--je-text);
   padding: 4px;
   box-shadow: 0 4px 14px rgb(0 0 0 / 0.18);
 }
@@ -300,12 +499,12 @@ textarea.jd-input {
 }
 
 .jd-add-menu button:hover {
-  background: var(--secondary);
+  background: var(--je-control);
 }
 
 .jd-add-menu small {
   padding: 2px 8px;
-  color: var(--muted-foreground);
+  color: var(--je-muted);
   font-size: 11px;
 }
 
@@ -322,7 +521,6 @@ textarea.jd-input {
   list-style: none;
 }
 
-/* A step's card: tinted and edged in its category's colour */
 .jd-step {
   position: relative;
   display: flex;
@@ -330,12 +528,7 @@ textarea.jd-input {
   flex-direction: column;
   gap: 5px;
   width: 156px;
-  border: 1px solid color-mix(in srgb, var(--jd-category) 35%, var(--border));
-  border-left: 5px solid var(--jd-category);
-  border-radius: 0.6rem;
-  background: color-mix(in srgb, var(--jd-category) 9%, var(--background));
   padding: 6px 8px 7px;
-  cursor: grab;
   user-select: none;
   transition: box-shadow 0.12s, transform 0.12s;
 }
@@ -345,22 +538,12 @@ textarea.jd-input {
   transform: translateY(-1px);
 }
 
-.jd-step.jd-selected {
-  border-color: var(--jd-category);
-  box-shadow: 0 0 0 2px var(--jd-category), 0 3px 10px rgb(0 0 0 / 0.15);
-}
-
 .jd-card-head {
   display: flex;
   align-items: center;
   gap: 6px;
   min-width: 0;
   font-weight: 600;
-}
-
-.jd-card-icon {
-  flex: none;
-  color: var(--jd-category);
 }
 
 .jd-card-body {
@@ -374,18 +557,16 @@ textarea.jd-input {
 .jd-card-output {
   overflow: hidden;
   max-width: 100%;
-  border-radius: 0.35rem;
   background: color-mix(in srgb, var(--jd-category) 18%, transparent);
   padding: 1px 6px;
-  color: color-mix(in srgb, var(--jd-category) 75%, var(--foreground));
-  font-family: ui-monospace, Consolas, monospace;
+  color: color-mix(in srgb, var(--jd-category) 75%, var(--je-text));
   font-size: 11.5px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .jd-card-value {
-  color: var(--foreground);
+  color: var(--je-text);
 }
 
 .jd-card-beam {
@@ -394,7 +575,7 @@ textarea.jd-input {
   gap: 4px;
   overflow: hidden;
   max-width: 100%;
-  color: var(--muted-foreground);
+  color: var(--je-muted);
   font-size: 11.5px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -411,29 +592,21 @@ textarea.jd-input {
   align-items: center;
   gap: 3px;
   overflow: hidden;
-  color: var(--muted-foreground);
+  color: var(--je-muted);
   font-size: 11px;
   white-space: nowrap;
 }
 
-.jd-card-uses code {
-  border: 1px solid var(--border);
-  border-radius: 0.3rem;
-  padding: 0 4px;
-  font-family: ui-monospace, Consolas, monospace;
-  font-size: 10.5px;
-}
-
 .jd-card-muted {
   flex: none;
-  color: var(--muted-foreground);
+  color: var(--je-muted);
 }
 
 /* Status: an error is outlined in red; what didn't run is greyed */
 .jd-step.jd-error {
   border-color: #e34948;
   border-left-color: #e34948;
-  background: color-mix(in srgb, #e34948 8%, var(--background));
+  background: color-mix(in srgb, #e34948 8%, var(--je-surface));
 }
 
 .jd-step.jd-inactive,
@@ -448,13 +621,9 @@ textarea.jd-input {
   opacity: 0.45;
 }
 
-.jd-step.jd-rolled-back {
-  opacity: 0.35;
-}
-
 .jd-step-number {
   flex: none;
-  color: var(--muted-foreground);
+  color: var(--je-muted);
   font-size: 11px;
   font-weight: 400;
   font-variant-numeric: tabular-nums;
@@ -473,6 +642,7 @@ textarea.jd-input {
 }
 
 .jd-add-button {
+  padding: 6px;
   align-self: center;
 }
 
@@ -485,26 +655,12 @@ textarea.jd-input {
   flex: none;
   align-self: stretch;
   width: 3px;
-  border-radius: 2px;
   background: #2a78d6;
-}
-
-.jd-marker {
-  flex: none;
-  align-self: stretch;
-  width: 7px;
-  border-radius: 3px;
-  background: #eb6834;
-  cursor: ew-resize;
-}
-
-.jd-marker-end {
-  opacity: 0.6;
 }
 
 .jd-empty {
   align-self: center;
-  color: var(--muted-foreground);
+  color: var(--je-muted);
   font-size: 13px;
 }
 
@@ -514,17 +670,8 @@ textarea.jd-input {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--je-border);
   padding-top: 6px;
-}
-
-.jd-section h4 {
-  margin: 0;
-  color: var(--muted-foreground);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 
 .jd-section-fields {
@@ -550,16 +697,13 @@ textarea.jd-input {
 
 .jd-unit {
   flex: none;
-  color: var(--muted-foreground);
+  color: var(--je-muted);
   font-size: 12px;
 }
 
 .jd-segments {
   display: flex;
   gap: 2px;
-  border-radius: 0.5rem;
-  background: var(--secondary);
-  padding: 2px;
 }
 
 .jd-segments button {
@@ -569,10 +713,8 @@ textarea.jd-input {
   justify-content: center;
   gap: 5px;
   min-width: 0;
-  border: 1px solid transparent;
-  border-radius: 0.4rem;
   background: none;
-  color: var(--muted-foreground);
+  color: var(--je-muted);
   padding: 3px 4px;
   font: inherit;
   font-size: 12px;
@@ -583,13 +725,11 @@ textarea.jd-input {
 }
 
 .jd-segments button:hover {
-  color: var(--foreground);
+  color: var(--je-text);
 }
 
 .jd-segments button.jd-picked {
-  border-color: #2a78d6;
-  background: var(--background);
-  color: var(--foreground);
+  color: var(--je-text);
 }
 
 .jd-beams button {
@@ -602,10 +742,9 @@ textarea.jd-input {
   gap: 6px;
   width: 100%;
   min-width: 0;
-  border: 1px solid var(--input);
-  border-radius: 0.5rem;
-  background: var(--secondary);
-  color: var(--foreground);
+  border: 1px solid var(--je-border);
+  background: var(--je-control);
+  color: var(--je-text);
   padding: 3px 6px;
   font: inherit;
   text-align: left;
@@ -632,75 +771,8 @@ textarea.jd-input {
 }
 
 .jd-picker-text small {
-  color: var(--muted-foreground);
+  color: var(--je-muted);
   font-size: 11px;
-}
-
-.jd-picker-chevron {
-  flex: none;
-  color: var(--muted-foreground);
-}
-
-.jd-picker-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 2999;
-}
-
-.jd-picker-menu {
-  position: fixed;
-  z-index: 3000;
-  display: flex;
-  flex-direction: column;
-  min-width: 200px;
-  overflow-y: auto;
-  border: 1px solid var(--border);
-  border-radius: 0.6rem;
-  background: var(--popover);
-  color: var(--popover-foreground);
-  padding: 4px;
-  font-size: 13px;
-  box-shadow: 0 4px 14px rgb(0 0 0 / 0.18);
-}
-
-.jd-picker-group {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 8px 2px;
-  color: var(--muted-foreground);
-  font-size: 11px;
-  font-weight: 600;
-}
-
-.jd-picker-menu button {
-  border: none;
-  border-radius: 0.4rem;
-  background: none;
-  color: inherit;
-  padding: 4px 8px 4px 26px;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.jd-picker-menu button:hover {
-  background: var(--secondary);
-}
-
-.jd-picker-menu button.jd-picked {
-  font-weight: 600;
-  box-shadow: inset 2px 0 0 #2a78d6;
-}
-
-/* The pocket's planes: in their pairs, each pair together */
-.jd-box > :nth-child(2n) {
-  margin-top: -4px;
-}
-
-.jd-box > :nth-child(2n + 1):not(:first-child) {
-  border-top: 1px dashed var(--border);
-  padding-top: 6px;
 }
 
 /* ---- The + menu: the catalogue of steps, by category ------------------------------- */
@@ -720,11 +792,10 @@ textarea.jd-input {
   display: flex;
   align-items: center;
   gap: 6px;
-  border: 1px solid var(--input);
-  border-radius: 0.5rem;
-  background: var(--secondary);
+  border: 1px solid var(--je-border);
+  background: var(--je-control);
   padding: 4px 8px;
-  color: var(--muted-foreground);
+  color: var(--je-muted);
 }
 
 .jd-catalogue-search input {
@@ -732,7 +803,7 @@ textarea.jd-input {
   min-width: 0;
   border: none;
   background: none;
-  color: var(--foreground);
+  color: var(--je-text);
   font: inherit;
   outline: none;
 }
@@ -752,13 +823,9 @@ textarea.jd-input {
 
 .jd-catalogue h5 {
   margin: 0 0 4px;
-  border-bottom: 2px solid var(--jd-category);
   padding: 2px 8px 4px;
-  color: var(--jd-category);
   font-size: 11px;
-  font-weight: 700;
   letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 
 .jd-catalogue-columns button svg {
@@ -773,15 +840,15 @@ textarea.jd-input {
 .jd-catalogue-none {
   margin: 0;
   padding: 4px 8px;
-  color: var(--muted-foreground);
+  color: var(--je-muted);
   font-size: 12px;
 }
 
 .jd-catalogue footer {
   min-height: 2.6em;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--je-border);
   padding: 6px 4px 0;
-  color: var(--muted-foreground);
+  color: var(--je-muted);
   font-size: 12px;
 }
 
@@ -800,7 +867,7 @@ textarea.jd-input {
 }
 
 .jd-catalogue footer strong {
-  color: var(--foreground);
+  color: var(--je-text);
 }
 
 .jd-result {
@@ -812,26 +879,20 @@ textarea.jd-input {
   display: inline-flex;
   flex: none;
   align-items: center;
-  border: 1px solid var(--border);
-  border-radius: 0.5rem;
-  background: var(--secondary);
-  color: var(--foreground);
+  border: 1px solid var(--je-border);
+  background: var(--je-control);
+  color: var(--je-text);
   padding: 3px;
   cursor: pointer;
-}
-
-.jd-add-beam {
-  justify-content: center;
-  padding: 5px 8px;
 }
 
 .jd-measurements {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--je-border);
   padding-top: 6px;
-  color: var(--muted-foreground);
+  color: var(--je-muted);
   font-size: 12px;
 }
 
@@ -848,7 +909,6 @@ textarea.jd-input {
   display: flex;
   gap: 6px;
   border: 1px solid color-mix(in srgb, #7e57c2 40%, transparent);
-  border-radius: 0.5rem;
   padding: 2px 6px;
   cursor: pointer;
 }
@@ -863,7 +923,7 @@ textarea.jd-input {
 
 .jd-field-label {
   margin-bottom: -4px;
-  color: var(--muted-foreground);
+  color: var(--je-muted);
   font-size: 12px;
 }
 
@@ -892,13 +952,13 @@ textarea.jd-input {
 }
 
 .jd-pick-button.jd-picked {
-  background: color-mix(in srgb, #eb6834 15%, var(--background));
+  background: color-mix(in srgb, #eb6834 15%, var(--je-surface));
 }
 
 .jd-picking {
   border-style: dashed;
   border-color: #eb6834;
-  background: color-mix(in srgb, #eb6834 8%, var(--background));
+  background: color-mix(in srgb, #eb6834 8%, var(--je-surface));
   cursor: default;
 }
 
@@ -945,19 +1005,12 @@ textarea.jd-input {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-weight: 600;
 }
 
 .jd-machining dl {
   display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 1px 10px;
   margin: 0;
   font-size: 12px;
-}
-
-.jd-machining dt {
-  color: var(--muted-foreground);
 }
 
 .jd-machining dd {
@@ -991,4 +1044,633 @@ textarea.jd-input {
 
 .jd-dimension-label.jd-dimension-selected {
   border-color: #eb6834;
+}
+
+.je-toolbar .je-choice .je-label {
+  display: none;
+}
+
+/* ---- Words, links ---- */
+
+.jd-theme {
+  font-size: 12px;
+  text-transform: lowercase;
+}
+
+.jd-theme .jd-fixture {
+  text-transform: lowercase;
+}
+
+/* Names in the code are what they are. */
+.jd-theme .jd-as-written,
+.jd-theme input,
+.jd-theme textarea,
+.jd-theme code,
+.jd-theme .jd-mono,
+.jd-theme .jd-btlx,
+.jd-theme dl,
+.jd-theme .jd-error,
+.jd-theme .jd-banner {
+  text-transform: none;
+}
+
+.jd-theme *,
+html .je-toolbar,
+html .je-toolbar * {
+  border-radius: 0 !important;
+  font-family: var(--je-font);
+}
+
+.jd-theme .jd-swatch,
+.jd-theme .jd-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50% !important;
+}
+
+.jd-slash,
+.jd-timeline-add .jd-add-button,
+.jd-theme .jd-button {
+  flex: none;
+  border: none;
+  background: none;
+  color: var(--je-link);
+  padding: 0;
+  font: inherit;
+  font-family: var(--je-font);
+  text-transform: lowercase;
+  white-space: nowrap;
+  cursor: pointer;
+  list-style: none;
+}
+
+.jd-theme .jd-button.jd-primary {
+  background: none;
+  color: var(--je-link);
+}
+
+.jd-slash::before,
+.jd-slash::after,
+.jd-timeline-add .jd-add-button::before,
+.jd-timeline-add .jd-add-button::after,
+.jd-theme .jd-button::before,
+.jd-theme .jd-button::after {
+  content: "/";
+}
+
+.jd-slash:hover:not(:disabled),
+.jd-timeline-add .jd-add-button:hover,
+.jd-theme .jd-button:hover:not(:disabled) {
+  background: none;
+  text-decoration: line-through;
+  text-decoration-thickness: 1.2px;
+}
+
+.jd-theme :focus-visible {
+  outline: 1px solid var(--je-pink);
+  outline-offset: 2px;
+}
+
+/* ---- Along the top: how they meet, which joint; how it is looked at, start from it ---- */
+
+.jd-bar {
+  position: fixed;
+  z-index: 1102;
+  top: 16px;
+  left: 20px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.jd-topology {
+  display: flex;
+  border: 1px solid var(--je-text);
+}
+
+.jd-topology button {
+  width: 34px;
+  height: 28px;
+  border: none;
+  background: var(--je-surface);
+  color: var(--je-text);
+  font: inherit;
+  text-transform: none;
+  cursor: pointer;
+}
+
+.jd-topology button[aria-checked="true"] {
+  background: var(--je-text);
+  color: #ffffff;
+  font-weight: 500;
+}
+
+.jd-bar .jd-bar-joint {
+  width: 220px;
+  height: 30px;
+  border: none;
+  border-bottom: 1px solid var(--je-text);
+  background: var(--je-surface);
+  color: var(--je-text);
+  padding: 0 2px;
+  font: inherit;
+  font-weight: 500;
+  text-transform: lowercase;
+}
+
+.jd-start {
+  position: fixed;
+  z-index: 1103;
+  top: 23px;
+  right: 20px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+html .je-toolbar {
+  top: 12px;
+  right: 160px;
+  left: auto;
+  border: none;
+  background: none;
+  transform: none;
+  text-transform: lowercase;
+}
+
+.je-toolbar .je-choice::before {
+  display: none;
+}
+
+html .je-toolbar [aria-label="Reference sides"] {
+  flex: none;
+  width: auto;
+  gap: 7px;
+  background: none;
+  color: var(--je-text);
+  padding: 0;
+}
+
+html .je-toolbar [aria-label="Reference sides"] svg {
+  display: none;
+}
+
+html .je-toolbar [aria-label="Reference sides"]::before {
+  box-sizing: border-box;
+  flex: none;
+  width: 11px;
+  height: 11px;
+  border: 1px solid var(--je-text);
+  content: "";
+}
+
+html .je-toolbar [aria-label="Reference sides"][aria-pressed="true"]::before {
+  background: var(--je-text);
+  box-shadow: inset 0 0 0 2px #ffffff;
+}
+
+html .je-toolbar [aria-label="Reference sides"]::after {
+  content: "reference sides";
+}
+
+html .je-toolbar .je-segments {
+  background: none;
+  padding: 0;
+}
+
+html .je-toolbar .je-segment {
+  background: none;
+  color: var(--je-muted);
+}
+
+html .je-toolbar .je-segment[aria-pressed="true"] {
+  color: var(--je-text);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+/* ---- On the right: the joint's numbers, then those of the processing chosen ---- */
+
+.jd-column {
+  position: fixed;
+  z-index: 1102;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  pointer-events: none;
+  top: 62px;
+  right: 20px;
+  bottom: calc(16px + var(--je-dock, 0px));
+  left: auto;
+  width: var(--je-column);
+}
+
+.jd-column-head {
+  display: flex;
+  justify-content: space-between;
+  padding-bottom: 8px;
+  pointer-events: auto;
+}
+
+.jd-column-head strong,
+.jd-machining-title,
+.jd-step-header strong {
+  font-weight: 500;
+}
+
+.jd-scroll {
+  overflow-y: auto;
+  background: color-mix(in srgb, #ffffff 88%, transparent);
+  padding: 0 6px 0 0;
+  pointer-events: auto;
+  scrollbar-width: thin;
+}
+
+.jd-panel,
+.jd-panel code,
+.jd-theme select {
+  font-size: 12px;
+}
+
+.jd-own-numbers {
+  margin-top: 12px;
+}
+
+.jd-chosen {
+  margin-top: 14px;
+  border-top: 1px solid var(--je-border);
+  padding-top: 12px;
+}
+
+.jd-panel {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  gap: 10px;
+}
+
+.jd-setting {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.jd-setting-what {
+  flex: 1;
+  min-width: 0;
+}
+
+.jd-setting-what .jd-slash {
+  margin-left: 8px;
+  font-size: 11px;
+}
+
+.jd-setting p {
+  margin: 1px 0 0;
+  color: var(--je-muted);
+  font-size: 11px;
+}
+
+.jd-setting-number {
+  display: grid;
+  grid-template-columns: 62px 18px;
+  column-gap: 5px;
+}
+
+/* The line under a number is the slider. */
+.jd-setting-number input[type="range"] {
+  grid-column: 1;
+  width: 100%;
+  height: 11px;
+  margin: -5px 0 0;
+  background: none;
+  appearance: none;
+  cursor: ew-resize;
+}
+
+.jd-setting-number input[type="range"]::-webkit-slider-runnable-track {
+  height: 1px;
+  background: var(--je-text);
+}
+
+.jd-setting-number input[type="range"]::-webkit-slider-thumb {
+  width: 5px;
+  height: 9px;
+  margin-top: -4px;
+  background: var(--je-text);
+  appearance: none;
+}
+
+.jd-setting:hover input[type="range"]::-webkit-slider-thumb {
+  background: var(--je-pink);
+}
+
+.jd-theme .jd-input,
+.jd-theme .jd-panel select,
+.jd-theme .jd-field select {
+  height: 24px;
+  border: none;
+  border-bottom: 1px solid var(--je-text);
+  background: none;
+  padding: 0 2px;
+}
+
+.jd-theme textarea.jd-input {
+  height: auto;
+}
+
+.jd-theme .jd-setting-number .jd-input {
+  border-bottom: none;
+  text-align: right;
+}
+
+.jd-setting select {
+  width: 100px !important;
+}
+
+.jd-setting-number .jd-unit {
+  align-self: center;
+  color: var(--je-muted);
+}
+
+.jd-segments {
+  border: none;
+  background: none;
+  padding: 0;
+}
+
+.jd-segments button {
+  border: 1px solid var(--je-border);
+}
+
+.jd-segments button.jd-picked {
+  border-color: var(--je-text);
+  background: none !important;
+}
+
+.jd-btlx {
+  display: flex;
+  justify-content: space-between;
+  margin: 6px 0;
+}
+
+.jd-machining dl {
+  grid-template-columns: 1fr auto;
+  gap: 2px 10px;
+}
+
+.jd-machining dt {
+  color: var(--je-text);
+}
+
+.jd-machining dd {
+  text-align: right;
+}
+
+/* ---- Along the bottom: the beams, then the processings ---- */
+
+.jd-dock {
+  right: 0;
+  bottom: 0;
+  left: 0;
+  border: none;
+  border-top: 1px solid var(--je-border);
+  padding: 8px 12px 12px;
+}
+
+.jd-fixtures {
+  gap: 14px;
+}
+
+.jd-fixture-list {
+  flex: 0 1 auto;
+}
+
+.jd-fixture[aria-checked="true"] {
+  border-color: var(--je-text);
+  background: var(--je-control);
+}
+
+/* Beams an existing joint can't be made on. */
+.jd-fixture[aria-disabled="true"] {
+  border-style: dashed;
+  color: var(--je-idle);
+  cursor: not-allowed;
+}
+
+.jd-fixture[aria-disabled="true"] .jd-dot {
+  display: none;
+}
+
+/* Only a joint that fails on some beams says so. */
+
+.jd-timeline {
+  align-items: center;
+  border: none;
+}
+
+.jd-timeline-tools {
+  display: flex;
+  flex: none;
+  justify-content: center;
+  flex-direction: row;
+  order: 3;
+  margin-left: auto;
+}
+
+.jd-timeline-add {
+  position: relative;
+  flex: none;
+  order: 2;
+}
+
+.jd-timeline .jd-steps {
+  flex: 0 1 auto;
+  order: 1;
+  min-height: 56px;
+}
+
+.jd-step,
+.jd-base-step {
+  --jd-category: transparent;
+  min-width: 112px;
+  border: 1px solid var(--je-border);
+  background: var(--je-surface);
+  box-shadow: none;
+  color: var(--je-text);
+  cursor: pointer;
+}
+
+.jd-base-step {
+  background: var(--je-control);
+}
+
+.jd-step .jd-step-number {
+  color: inherit;
+}
+
+.jd-step .jd-step-label {
+  font-weight: 500;
+}
+
+.jd-step.jd-selected {
+  border-color: var(--je-pink);
+  box-shadow: inset 0 0 0 1px var(--je-pink);
+}
+
+/* Two processings with the same parameters: a line joins them. */
+.jd-step.jd-pair-second {
+  position: relative;
+  margin-left: 6px;
+}
+
+.jd-step.jd-pair-second::before {
+  position: absolute;
+  top: 50%;
+  left: -15px;
+  width: 14px;
+  border-top: 1px solid var(--je-text);
+  content: "";
+}
+
+.jd-step.jd-with-selected {
+  border-color: var(--je-pink);
+  border-style: dashed;
+}
+
+.jd-add-menu.jd-catalogue {
+  border: 1px solid var(--je-text);
+}
+
+.jd-catalogue h5 {
+  border: none;
+  color: var(--je-muted);
+  font-weight: 400;
+  text-transform: lowercase;
+}
+
+.jd-add-menu button svg {
+  color: var(--je-text) !important;
+}
+
+/* Names of the beams in the view. */
+.text-tag {
+  border: none !important;
+  background: none !important;
+  box-shadow: none !important;
+  color: var(--je-text) !important;
+  font-family: var(--je-font) !important;
+}
+
+/* A narrow tab: the ways of looking go under the list of joints. */
+@media (max-width: 900px) {
+  html:root {
+    --je-column: 230px;
+  }
+
+  html .je-toolbar {
+    top: 50px;
+    right: auto;
+    left: 14px;
+  }
+
+  .jd-bar .jd-bar-joint {
+    width: 170px;
+  }
+}
+
+/* The viewer's own button to open files: joints come from the list. */
+#openObjectBar {
+  display: none !important;
+}
+
+/* The scrolling row cuts off what the toggles' own negative margin pulls out of it. */
+html .je-toolbar [aria-label="Reference sides"],
+html .je-toolbar .je-toggle:has([aria-label="Reference sides"]) {
+  margin-left: 0;
+}
+
+.jd-chosen .jd-section .jd-field > span:first-child,
+.jd-chosen .jd-section .jd-field-label,
+.jd-chosen .jd-check,
+.jd-setting-what > span {
+  text-transform: none;
+}
+
+/* A side is chosen in two clicks, both in sight: the beam, then its side. */
+.jd-picker-options {
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+
+.jd-picker-options button {
+  flex: 1 0 auto;
+}
+
+.jd-timeline-add .jd-add-button {
+  display: inline-block;
+  width: auto;
+}
+
+.jd-picker .jd-segments button {
+  text-transform: lowercase;
+}
+
+details.jd-section > summary {
+  width: fit-content;
+  margin-bottom: 6px;
+}
+
+/* What a step uses: words, not boxes. */
+.jd-card-uses code,
+.jd-card-uses code:hover {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: inherit;
+  font-family: var(--je-font);
+  font-size: 11px;
+}
+
+.jd-card-uses code + code::before {
+  content: "\00b7  ";
+}
+
+.jd-theme input[type="range"],
+.jd-theme input[type="checkbox"],
+.jd-theme input[type="radio"] {
+  accent-color: #333333;
+}
+
+/* Under the parameters: links like the others. */
+.jd-panel .jd-actions {
+  gap: 14px;
+}
+
+.jd-panel .jd-actions button.jd-slash {
+  gap: 0;
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--je-link);
+}
+
+/* The list to add from: first the beam, then what to do to it. What finds no place there is grey, and says why. */
+.jd-catalogue-beams {
+  margin: 10px 0 4px;
+}
+
+.jd-catalogue-beams button {
+  flex: 0 0 auto;
+  padding: 3px 12px;
+}
+
+.jd-catalogue-columns button[aria-disabled="true"] {
+  opacity: 0.35;
+  cursor: help;
+}
+
+.jd-catalogue-help .jd-why {
+  color: var(--je-link);
 }

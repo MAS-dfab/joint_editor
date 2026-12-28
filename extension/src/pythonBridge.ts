@@ -78,7 +78,7 @@ export interface BridgeEvents {
   onRewrite(path: string, source: string): void;
   /** The selected step's lines, 1-based and inclusive; `null` for none. */
   onHighlight(path: string, lines: [number, number] | null): void;
-  /** The viewport was put in expert mode (ADR-0022): the module's code is what is worked on. */
+  /** The viewport was switched to code (ADR-0022): the module's code is what is worked on. */
   onShowCode(path: string): void;
   /** What the panels around the view show. Passed on as it is. */
   onTimeline(state: unknown): void;

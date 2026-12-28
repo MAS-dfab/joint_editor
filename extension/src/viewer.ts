@@ -195,9 +195,9 @@ export class ViewerPanel implements vscode.Disposable {
    * kept: the page asks for it when it opens.
    */
   showTimeline(state: unknown): void {
-    const expertMode = vscode.workspace.getConfiguration("jointEditor").get<boolean>("expertMode", false);
+    const codeMode = vscode.workspace.getConfiguration("jointEditor").get<boolean>("codeMode", false);
     this.last = state;
-    this.post({ type: "timeline", state, expertMode, file: this.file() });
+    this.post({ type: "timeline", state, codeMode, file: this.file() });
   }
 
   /** Sends the panels what they have again, once what `file` says has changed. */

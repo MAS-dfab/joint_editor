@@ -1110,7 +1110,7 @@ export function activate(context: vscode.ExtensionContext): void {
         log.info("environment settings changed; restarting the bridge");
         restartBridge();
         rerunActive();
-      } else if (event.affectsConfiguration("jointEditor.expertMode")) {
+      } else if (event.affectsConfiguration("jointEditor.codeMode")) {
         rerunActive(); // the Run sends the panels a state, and the setting with it
       }
     }),

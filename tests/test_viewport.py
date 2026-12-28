@@ -16,7 +16,6 @@ from joint_editor.result import BeamResult
 from joint_editor.result import DebugMark
 from joint_editor.result import RefSideFrame
 from joint_editor.result import RunResult
-from joint_editor.viewport import ANALYSIS_MATERIALS
 from joint_editor.viewport import BEAM_GUID_TAIL
 from joint_editor.viewport import BEAM_MATERIALS
 from joint_editor.viewport import CAMERA_FOV
@@ -26,7 +25,6 @@ from joint_editor.viewport import EDGE_MATERIAL
 from joint_editor.viewport import GHOST_MATERIAL
 from joint_editor.viewport import REF_SIDE_MATERIALS
 from joint_editor.viewport import VIEWER_SCALE
-from joint_editor.viewport import WIREFRAME_MATERIAL
 from joint_editor.viewport import Viewport
 from joint_editor.viewport import _server_listening
 
@@ -585,23 +583,6 @@ def test_drawn_in_millimetres_that_model_would_be_clipped():
     assert distance_mm + beam_radius_mm > VIEWER_FAR
 
 
-def test_features_off_draws_each_live_beams_blank_and_on_puts_the_cut_beam_back():
-    connection = _FakeConnection()
-    viewport = Viewport(connection, spawned=False)
-    cut, blank = _mesh(), Mesh.from_polygons([[(0, 0, 0), (2, 0, 0), (2, 2, 0)]])
-    viewport.push(RunResult(beams=(BeamResult(mesh=cut, role="main_beam", live=True, blank=blank),)))
-
-    viewport.show_features(False)
-    first_sent = connection.calls[0][0]
-    sent, _ = connection.calls[-1]
-    assert sent.vertex_coordinates(1) == pytest.approx([2 * VIEWER_SCALE, 0, 0])
-    assert first_sent in connection.removed  # the cut beam went, not stacked under the blank
-
-    viewport.show_features(True)
-    sent, _ = connection.calls[-1]
-    assert sent.vertex_coordinates(1) == pytest.approx([VIEWER_SCALE, 0, 0])
-
-
 def test_a_render_mode_redraws_live_beams_in_its_material_and_leaves_stale_ones_ghosted():
     connection = _FakeConnection()
     viewport = Viewport(connection, spawned=False)
@@ -621,54 +602,28 @@ def test_a_mode_set_before_any_run_applies_to_the_first():
     connection = _FakeConnection()
     viewport = Viewport(connection, spawned=False)
 
-    viewport.set_render_mode("wireframe")
+    viewport.set_render_mode("ghosted")
     assert connection.calls == []
 
     viewport.push(RunResult(beams=(BeamResult(mesh=_mesh(), role="main_beam", live=True),)))
-    assert connection.calls[-1][1] == BEAM_MATERIALS["wireframe"]
-
-
-def test_only_the_chosen_analysis_is_drawn_and_choosing_none_takes_it_away():
-    connection = _FakeConnection()
-    viewport = Viewport(connection, spawned=False)
-    marks = {"incidence": (DebugMark(label="main 0°", geometry=Point(1, 2, 3)),), "towards": ()}
-    viewport.push(RunResult(beams=(), analysis=marks))
-    assert connection.calls == []  # off until chosen
-
-    viewport.set_analysis("incidence")
-    (point, material), = connection.calls
-    assert material == ANALYSIS_MATERIALS[2]
-    assert [tag.text for tag in connection.tags] == ["main 0°"]
-
-    viewport.set_analysis(None)
-    assert point in connection.removed
+    assert connection.calls[-1][1] == BEAM_MATERIALS["ghosted"]
 
 
 def test_a_beams_lines_are_its_breps_edges_in_every_render_mode():
     connection = _FakeConnection()
     viewport = Viewport(connection, spawned=False)
-    cut_edges = (Polyline([[0, 0, 0], [1, 0, 0]]), Polyline([[1, 0, 0], [1, 1, 0]]))
-    blank_edges = (Polyline([[0, 0, 0], [2, 0, 0]]),)
-    beam = BeamResult(
-        mesh=_mesh(), role="main_beam", live=True, blank=_mesh(), edges=cut_edges, blank_edges=blank_edges
-    )
-    viewport.push(RunResult(beams=(beam,)))
+    edges = (Polyline([[0, 0, 0], [1, 0, 0]]), Polyline([[1, 0, 0], [1, 1, 0]]))
+    viewport.push(RunResult(beams=(BeamResult(mesh=_mesh(), role="main_beam", live=True, edges=edges),)))
     shaded = [sent for sent, material in connection.calls if material is EDGE_MATERIAL]
     assert len(shaded) == 2
 
-    viewport.set_render_mode("wireframe")
+    viewport.set_render_mode("ghosted")
     assert all(edge in connection.removed for edge in shaded)
-    edges = [sent for sent, material in connection.calls if material is WIREFRAME_MATERIAL]
-    assert len(edges) == 2
-    (mesh,) = [sent for sent, material in connection.calls if material is BEAM_MATERIALS["wireframe"]]
-    assert all(str(edge.guid)[:19] == str(mesh.guid)[:19] for edge in edges)  # dragged aside with their beam
+    ghosted = [sent for sent, material in connection.calls if material is EDGE_MATERIAL][2:]
+    assert len(ghosted) == 2
+    (mesh,) = [sent for sent, material in connection.calls if material is BEAM_MATERIALS["ghosted"]]
+    assert all(str(edge.guid)[:19] == str(mesh.guid)[:19] for edge in ghosted)  # dragged aside with their beam
     assert str(mesh.guid).endswith(BEAM_GUID_TAIL)
-
-    viewport.show_features(False)
-    assert [sent for sent, material in connection.calls if material is WIREFRAME_MATERIAL][2:][0].length == (
-        pytest.approx(2 * VIEWER_SCALE)
-    )
-    assert all(edge in connection.removed for edge in edges)
 
 
 def test_a_stale_beam_keeps_its_lines():
@@ -680,7 +635,7 @@ def test_a_stale_beam_keeps_its_lines():
     assert connection.removed == []
 
 
-def test_every_beam_is_named_by_its_role_and_the_names_can_be_switched_off():
+def test_every_beam_is_named_by_its_role():
     connection = _FakeConnection()
     viewport = Viewport(connection, spawned=False)
     beams = (
@@ -692,9 +647,6 @@ def test_every_beam_is_named_by_its_role_and_the_names_can_be_switched_off():
     assert [tag.text for tag in names] == ["main_beam", "beam 1"]
     # Carries its beam's guid prefix, so the viewer moves it with the beam.
     assert names[0].guid[:19] == str(connection.calls[0][0].guid)[:19]
-
-    viewport.show_labels(False)
-    assert all(tag in connection.hidden_tags for tag in names)
 
 
 def test_agent_marks_survive_runs_and_go_only_when_cleared():

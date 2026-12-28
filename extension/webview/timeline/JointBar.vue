@@ -32,7 +32,7 @@ const design = computed(() => state.value?.design);
 const file = computed(() => designer.file);
 const library = computed(() => designer.bridge?.library ?? []);
 const scratch = computed(() => Boolean(design.value) && !state.value?.base && design.value!.roles.length === 2);
-const topology = computed(() => design.value?.topology ?? "T");
+const topology = computed(() => design.value?.topology ?? designer.bridge?.topology ?? "T");
 const existing = computed(() => library.value.filter((one) => one.topology === topology.value));
 const busy = ref(false);
 

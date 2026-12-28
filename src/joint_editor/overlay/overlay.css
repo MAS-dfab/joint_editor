@@ -29,7 +29,7 @@
 }
 
 /* Same caveat: `#openObjectBar` is the viewer's bottom-right button, placed by
- * the bundle at 40px from the corner. Moved to clear our status bar and line
+ * the bundle at 40px from the corner. Moved to line
  * up with the card, and drawn as one of our widgets. */
 .je-chrome-hidden #openObjectBar {
   bottom: calc(38px + var(--je-dock, 0px)) !important;
@@ -40,8 +40,7 @@
   border-radius: 8px !important;
 }
 
-/* Our own overlay, in three places: the ways of looking in one toolbar, top
- * centre; what holds for the session in a status bar along the bottom; the
+/* Our own overlay, in two places: the ways of looking in one toolbar; the
  * joint's parameters and whatever the cursor is on in a card, bottom left.
  *
  * Colours are VS Code's own (`--vscode-*`, set on <html> in a webview), each
@@ -58,9 +57,6 @@
 :root {
   --je-surface: var(--vscode-editorWidget-background, #202020);
   --je-border: var(--vscode-widget-border, #313131);
-  --je-bar: var(--vscode-statusBar-background, #181818);
-  --je-bar-border: var(--vscode-statusBar-border, #2b2b2b);
-  --je-bar-text: var(--vscode-statusBar-foreground, #cccccc);
   --je-text: var(--vscode-foreground, #cccccc);
   --je-muted: var(--vscode-descriptionForeground, #9d9d9d);
   --je-control: var(--vscode-input-background, #2b2b2b);
@@ -94,8 +90,7 @@
 }
 
 .je-toolbar,
-.je-card,
-.je-status {
+.je-card {
   position: absolute;
   pointer-events: auto;
   box-sizing: border-box;
@@ -167,15 +162,14 @@
   height: 14px;
 }
 
-.je-toolbar:not(:has(.je-element, .je-toolbar-plugins > *)) {
+.je-toolbar:not(:has(.je-element)) {
   display: none;
 }
 
-/* A group and the plugins' mount point lay their children out in the bar
- * itself, so one gap and one divider rule hold for all of them. */
+/* A group lays its children out in the bar itself, so one gap and one divider
+ * rule hold for all of them. */
 .je-toolbar .je-group,
-.je-toolbar .je-group-body,
-.je-toolbar-plugins {
+.je-toolbar .je-group-body {
   display: contents;
 }
 
@@ -184,8 +178,7 @@
 }
 
 /* Thin dividers between the groups: the icon toggles, then each control. */
-.je-toolbar .je-choice::before,
-.je-toolbar-plugins > *::before {
+.je-toolbar .je-choice::before {
   content: "";
   width: 1px;
   height: 20px;
@@ -197,8 +190,8 @@
   margin-left: -6px; /* the icon toggles sit 4px apart, not the bar's 10 */
 }
 
-/* The arrange plugin's button, bottom centre over the canvas and clear of the
- * status bar. Teleported to <body> rather than into the toolbar, so it is
+/* The arrange plugin's button, bottom centre over the canvas.
+ * Teleported to <body> rather than into the toolbar, so it is
  * placed here with or without the overlay (`?je_stock_ui=1`). Two classes,
  * to win over `.je-button` further down. */
 .je-button.je-reset-placements {
@@ -211,47 +204,6 @@
   font-size: 12px;
   background: var(--je-surface);
   box-shadow: var(--je-shadow);
-}
-
-/* The labels plugin: labels on top of each other wait under a count, and
- * spread out over everything else. The viewer sets each label's z-index
- * inline, by distance, hence !important. */
-.text-tag {
-  transition: translate 160ms ease-out;
-}
-
-/* Stacking hides a label only once it has slid back under the count. */
-.text-tag.je-label-hidden {
-  visibility: hidden;
-  transition: translate 160ms ease-out, visibility 0s 160ms;
-}
-
-.text-tag.je-label-count {
-  transition: opacity 160ms ease-out;
-}
-
-.text-tag.je-label-count.je-label-spread {
-  opacity: 0;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .text-tag,
-  .text-tag.je-label-hidden,
-  .text-tag.je-label-count {
-    transition: none;
-  }
-}
-
-.text-tag.je-label-spread,
-.text-tag.je-label-count {
-  z-index: 1000 !important;
-}
-
-.text-tag.je-label-count {
-  position: absolute;
-  transform: translate(-50%, -50%);
-  border-style: dashed;
-  font-style: italic;
 }
 
 .je-icon-button {
@@ -281,60 +233,6 @@
 .je-icon-button[aria-pressed="true"] {
   color: var(--je-on-text);
   background: var(--je-on);
-}
-
-/* ---- status bar --------------------------------------------------------------------------- */
-
-.je-status {
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 26px;
-  padding: 0 10px;
-  display: flex;
-  align-items: center;
-  gap: 18px;
-  white-space: nowrap;
-  color: var(--je-bar-text);
-  background: var(--je-bar);
-  border-top: 1px solid var(--je-bar-border);
-}
-
-.je-status .je-group,
-.je-status .je-group-body {
-  display: contents;
-}
-
-.je-status .je-group-head {
-  display: none;
-}
-
-.je-status .je-element {
-  gap: 6px;
-}
-
-/* Left: what the Runs use. Right: what they made. */
-.je-status .je-element:last-child {
-  margin-left: auto;
-}
-
-.je-status .je-value {
-  font-weight: 400;
-}
-
-/* The status bar has no muted colour of its own, so dim its foreground. */
-.je-status .je-label.je-mono + .je-value {
-  opacity: 0.75;
-}
-
-.je-offline {
-  display: none;
-  order: 1;
-  color: var(--je-bad);
-}
-
-.je-overlay[data-connection="offline"] .je-offline {
-  display: inline;
 }
 
 /* ---- card --------------------------------------------------------------------------------- */

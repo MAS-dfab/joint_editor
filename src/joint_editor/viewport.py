@@ -88,17 +88,15 @@ GHOST_MATERIAL = Material(color=Color.grey(), transparent=True, opacity=0.25)
 # How a Live beam is drawn, by the Panel's render mode. `None` is the
 # viewer's own default. The mesh only fills the faces: every line is an edge of
 # the Brep, so a cut reads as the lines it made and not as its tessellation.
-# Wireframe hides the faces; ghosted keeps them, faintly, so what is behind a
-# beam shows through. Neither is GHOST_MATERIAL's grey: that one means Stale,
-# and a mode is a way of looking, not a state.
-RENDER_MODES = ("shaded", "wireframe", "ghosted")
+# Ghosted draws the faces faintly, so what is behind a beam shows through. It is
+# not GHOST_MATERIAL's grey: that one means Stale, and a mode is a way of
+# looking, not a state.
+RENDER_MODES = ("shaded", "ghosted")
 BEAM_MATERIALS: dict[str, Material | None] = {
     "shaded": None,
-    "wireframe": Material(transparent=True, opacity=0.0),
     "ghosted": Material(color=Color(0.35, 0.7, 0.8), transparent=True, opacity=0.4),
 }
 GHOSTED_OPACITY = 0.45
-WIREFRAME_MATERIAL = LineMaterial(color=Color(0.1, 0.35, 0.45))
 EDGE_MATERIAL = LineMaterial(color=Color(0.12, 0.12, 0.12))
 
 # How far each reference-side axis line reaches from its frame's origin.
@@ -140,15 +138,6 @@ DEBUG_MARK_LINE_MATERIAL = LineMaterial(color=DEBUG_MARK_COLOR)
 POINT_SIZE = 0.012
 DEBUG_MARK_POINT_MATERIAL = PointMaterial(color=DEBUG_MARK_COLOR, size=POINT_SIZE)
 DEBUG_MARK_MATERIALS = (DEBUG_MARK_MESH_MATERIAL, DEBUG_MARK_LINE_MATERIAL, DEBUG_MARK_POINT_MATERIAL)
-
-# Magenta: the analysis layer (`joint_editor.analysis`) is the tool talking,
-# not the Joint Module, so it is kept apart from the amber of its Debug Marks.
-ANALYSIS_COLOR = Color(0.85, 0.2, 0.75)
-ANALYSIS_MATERIALS = (
-    Material(color=ANALYSIS_COLOR),
-    LineMaterial(color=ANALYSIS_COLOR),
-    PointMaterial(color=ANALYSIS_COLOR, size=POINT_SIZE),
-)
 
 
 # Each beam's colour in a timeline, by its position: the panels name a beam by the same one
@@ -259,7 +248,7 @@ def _beam_guid() -> UUID:
     """A fresh guid for a beam's mesh, ending in `BEAM_GUID_TAIL`.
 
     The arrange plugin lets clicks through see-through objects - the ref-side
-    patches lying on a beam - but a beam is see-through too in wireframe,
+    patches lying on a beam - but a beam is see-through too when ghosted,
     ghosted or Stale, and must still be the one a click picks. Fresh in its
     first three groups, which is what the things drawn for it share
     (`_owned_guid`).
@@ -430,19 +419,14 @@ class Viewport:
         # How beams are drawn, and the Run to redraw when either changes.
         # Reentrant because a redraw is a `push`, and both take it: the
         # Panel's thread switching a mode races a Run pushing on another.
-        self._features_shown = True
         self._render_mode = RENDER_MODES[0]
         self._last_result: RunResult | None = None
         self._push_lock = threading.RLock()
         # Which of the Run's analyses is drawn, if any, and what it drew.
-        self._analysis: str | None = None
-        self._analysis_geometry: list = []
-        self._analysis_tags: list[TextTag] = []
         # The Brep edges drawn for each beam, by its index: without them a pocket
         # is a seam between two faces of one colour. A Stale beam keeps its own.
         self._edge_lines: dict[int, list] = {}
-        # Each beam's name, by role, and whether to draw them.
-        self._labels_shown = True
+        # Each beam's name, by role.
         self._label_tags: list[TextTag] = []
         # What agents drew (ADR-0018): its own layer, which no Run touches.
         self._agent_geometry: list = []
@@ -561,22 +545,20 @@ class Viewport:
         material = BEAM_MATERIALS[self._render_mode]
 
         previous_edges, self._edge_lines = self._edge_lines, {}
-        line_material = WIREFRAME_MATERIAL if self._render_mode == "wireframe" else EDGE_MATERIAL
 
         for index, beam in enumerate(result.beams):
             if beam.mesh is not None:
                 # The scaled copy is what is remembered, so a later ghost
                 # re-sends the object the viewer already knows.
-                features = self._features_shown or beam.blank is None
-                mesh = self._scaled(beam.mesh if features else beam.blank)
+                mesh = self._scaled(beam.mesh)
                 mesh._guid = _beam_guid()  # noqa: SLF001 - compas has no guid setter
                 self._last_mesh_by_index[index] = mesh
                 self._connection.add_geometry(mesh, material=self._role_material(index) or material)
                 shown.append(mesh)
-                lines = [self._scaled(edge) for edge in (beam.edges if features else beam.blank_edges)]
+                lines = [self._scaled(edge) for edge in beam.edges]
                 for line in lines:
                     line._guid = _owned_guid(mesh)  # noqa: SLF001 - dragged aside with its beam
-                    self._connection.add_geometry(line, material=line_material)
+                    self._connection.add_geometry(line, material=EDGE_MATERIAL)
                 self._edge_lines[index] = lines
             else:
                 stale_mesh = self._last_mesh_by_index.get(index)
@@ -595,10 +577,6 @@ class Viewport:
 
         self._push_ref_sides(result)
         self._push_debug_marks(result)
-        marks = result.analysis.get(self._analysis, ()) if self._analysis else ()
-        self._analysis_geometry, self._analysis_tags = self._replace_marks(
-            marks, self._analysis_geometry, self._analysis_tags, ANALYSIS_MATERIALS
-        )
 
         # First push only. After that the camera is the developer's - a Run
         # firing every 300 ms must never yank a view they just set up.
@@ -609,12 +587,6 @@ class Viewport:
         self._other_beams = False
         if not self._framed:
             self._framed = self.frame_camera(result)
-
-    def show_features(self, shown: bool) -> None:  # noqa: FBT001 - the toggle's value
-        """Draw Live beams with their features, or as bare blanks, from the last Run on."""
-        with self._push_lock:
-            self._features_shown = shown
-            self._redraw()
 
     def set_render_mode(self, mode: str) -> None:
         """Draw Live beams in `mode`, one of `RENDER_MODES`, from the last Run on."""
@@ -635,8 +607,6 @@ class Viewport:
         for tag in self._label_tags:
             self._connection.hide_tag(tag)
         self._label_tags = []
-        if not self._labels_shown:
-            return
         for index, beam in enumerate(result.beams):
             if beam.label_point is None:
                 continue
@@ -644,18 +614,6 @@ class Viewport:
             tag.guid = str(_owned_guid(self._last_mesh_by_index.get(index)))
             self._connection.add_tag(tag)
             self._label_tags.append(tag)
-
-    def show_labels(self, shown: bool) -> None:  # noqa: FBT001 - the toggle's value
-        """Name the beams by role, or not, from the last Run on."""
-        with self._push_lock:
-            self._labels_shown = shown
-            self._redraw()
-
-    def set_analysis(self, name: str | None) -> None:
-        """Draw the Run's analysis called `name` (see `result.ANALYSES`), or none, from the last Run on."""
-        with self._push_lock:
-            self._analysis = name
-            self._redraw()
 
     def _redraw(self) -> None:
         """Push the last Run again, for a change in how it is drawn. Callers hold the push lock."""
@@ -811,7 +769,7 @@ class Viewport:
 
     def _role_material(self, index: int) -> Material | None:
         color = ROLE_COLORS[index % len(ROLE_COLORS)]
-        if not self._by_role or self._render_mode == "wireframe":
+        if not self._by_role:
             return None
         if self._render_mode == "ghosted":
             return Material(color=color, transparent=True, opacity=GHOSTED_OPACITY)

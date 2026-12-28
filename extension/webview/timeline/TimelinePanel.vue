@@ -88,7 +88,6 @@
       </li>
       <template v-for="(step, index) in steps" :key="step.id">
         <li v-if="gap === index && dragging" class="jd-gap" aria-hidden="true" />
-        <li v-if="markerAt === index" class="jd-marker" draggable="true" title="Timeline marker: steps after it are rolled back. Drag it." @dragstart="dragStart($event, 'marker')" @dragend="dragEnd" />
         <li
           v-for="part in partsOf(step)"
           :key="`${step.id}:${part.at}`"
@@ -96,12 +95,12 @@
           :class="[
             `jd-${status(step)}`,
             { 'jd-pair': part.linked, 'jd-pair-second': part.at === 1, 'jd-with-selected': part.linked && step.id === state.selected && part.at !== state.part },
-            { 'jd-selected': step.id === state.selected && (!part.linked || part.at === state.part), 'jd-rolled-back': markerAt !== null && index >= markerAt },
+            { 'jd-selected': isOpen(step, part) },
           ]"
           :style="{ '--jd-category': categoryColor(step) }"
           draggable="true"
           :title="tooltip(step, index)"
-          @click="send('select', { id: step.id, part: part.at })"
+          @click="send('select', { id: isOpen(step, part) ? null : step.id, part: part.at })"
           @dragstart="dragStart($event, step.id)"
           @dragend="dragEnd"
           @dragover.prevent.stop="dragOverStep($event, index)"
@@ -109,7 +108,6 @@
         >
           <div class="jd-card-head">
             <span class="jd-step-number">{{ numberOf(index) + part.at }}</span>
-            <component :is="STEP_ICONS[step.kind]" class="size-4 jd-card-icon" />
             <span class="jd-step-label">{{ part.name }}</span>
             <TriangleAlert v-if="status(step) === 'error'" class="size-3.5 jd-step-alert" />
             <EyeOff v-else-if="step.suppressed" class="size-3.5 jd-card-muted" />
@@ -129,7 +127,6 @@
         </li>
       </template>
       <li v-if="gap === steps.length && dragging" class="jd-gap" aria-hidden="true" />
-      <li v-if="markerAt === null && steps.length" class="jd-marker jd-marker-end" draggable="true" title="Timeline marker: drag it back to roll back the steps after it" @dragstart="dragStart($event, 'marker')" @dragend="dragEnd" />
       <li v-if="!steps.length" class="jd-empty">
         <template v-if="designer.file.looking">click a processing to see the wood it takes.</template>
         <template v-else>click a beam, then add a processing to it:</template>
@@ -147,7 +144,6 @@ import { designer, roleColor, send, type Step } from "./state";
 
 const state = computed(() => designer.state);
 const steps = computed(() => state.value?.design.steps ?? []);
-const markerAt = computed(() => state.value?.design.marker ?? null);
 
 const adding = ref(false);
 const addButton = ref<HTMLElement | null>(null);
@@ -169,9 +165,6 @@ async function look(role: string) {
   if (on.value === role) offers.value = answer?.offers ?? {};
 }
 
-/** Not offered at all: a pocket between six planes, too much to choose. */
-const LEFT = ["pocket"];
-
 /** The kinds of step by category, as found by the search. */
 const catalogue = computed(() => {
   const vocabulary = state.value?.vocabulary;
@@ -185,7 +178,7 @@ const catalogue = computed(() => {
       help: category.help,
       kinds: vocabulary.order.stepKinds
         .map((kindKey) => ({ key: kindKey, ...vocabulary.stepKinds[kindKey] }))
-        .filter((kind) => kind.category === key && !LEFT.includes(kind.key))
+        .filter((kind) => kind.category === key)
         .filter((kind) => words.every((word) => `${kind.label} ${kind.help} ${category.label}`.toLowerCase().includes(word))),
     };
   });
@@ -223,7 +216,7 @@ function addFirst() {
   const first = byName ?? found[0];
   if (first) add(first.key);
 }
-const dragging = ref<string | null>(null); // a step id, or "marker"
+const dragging = ref<string | null>(null); // a step id
 const gap = ref<number | null>(null); // where it would go: before steps[gap]
 
 function add(kind: string) {
@@ -266,6 +259,11 @@ function partsOf(step: Step) {
   return names.map((name, at) => ({ at, name, beams: beams.slice(at, at + 1), linked: true }));
 }
 
+/** Whether its parameters are shown: one click on it opens them, the next closes them. */
+function isOpen(step: Step, part: { at: number; linked: boolean }) {
+  return step.id === state.value?.selected && (!part.linked || part.at === state.value.part);
+}
+
 /** The number of a step's first node, counting every node before it. */
 function numberOf(index: number) {
   const before = steps.value.slice(0, index).reduce((sum, step) => sum + partsOf(step).length, 0);
@@ -288,7 +286,7 @@ function tooltip(step: Step, index: number) {
   const notes: Record<string, string> = {
     inactive: "Did nothing: its condition is false",
     not_reached: "Not run: an earlier step failed",
-    skipped: step.suppressed ? "Suppressed" : "Rolled back: after the marker",
+    skipped: "Suppressed",
   };
   const note = error ?? notes[status(step)] ?? "";
   return `${index + 1}. ${kind}: ${step.label}${note ? `\n${note}` : ""}\nDrag to reorder`;
@@ -320,10 +318,6 @@ function drop() {
   const at = gap.value;
   dragEnd();
   if (what === null || at === null) return;
-  if (what === "marker") {
-    send("set_marker", { index: at >= steps.value.length ? null : at });
-    return;
-  }
   const from = steps.value.findIndex((step) => step.id === what);
   if (from < 0) return;
   const to = at > from ? at - 1 : at;

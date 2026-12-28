@@ -20,10 +20,9 @@
     <section ref="dock" class="jd-theme jd-dock">
       <div class="jd-dock-head">
         <FixtureStrip v-if="bridge.fixtures.list.length" :fixtures="bridge.fixtures" />
-        <!-- Off in the settings, still shown out of No-code: it is the way back. -->
-        <div v-if="designer.expertMode || (!noCode && bridge.mode !== 'code')" class="jd-modes" role="radiogroup" aria-label="Mode">
-          <button type="button" role="radio" class="jd-fixture" :aria-checked="noCode" :disabled="bridge.mode === 'code'" :title="noCodeHelp" @click="toNoCode">No-code</button>
-          <button type="button" role="radio" class="jd-fixture" :aria-checked="!noCode" title="Work on the joint's code" @click="toExpert">Expert</button>
+        <div v-if="designer.codeMode" class="jd-modes" role="radiogroup" aria-label="Mode">
+          <button type="button" role="radio" class="jd-fixture" :aria-checked="noCode" :disabled="bridge.mode === 'code'" :title="noCodeHelp" @click="toNoCode">no-code</button>
+          <button type="button" role="radio" class="jd-fixture" :aria-checked="!noCode" title="Work on the joint's code" @click="toCode">code</button>
         </div>
       </div>
       <div v-if="designer.notice" class="jd-banner jd-banner-bad" role="alert">
@@ -36,9 +35,10 @@
         <button class="jd-button" @click="refusal = null">Keep my code</button>
         <button class="jd-button jd-primary" @click="drop">Drop my changes</button>
       </div>
-      <div v-else-if="bridge.mode === 'locked' && !bridge.expert" class="jd-banner">
+      <div v-else-if="!noCode && bridge.mode !== 'code'" class="jd-banner">
         <Lock class="size-4" />
-        <span>{{ bridge.module }} was edited by hand, so it is in expert mode now.</span>
+        <span>{{ bridge.module }} was edited by hand, so its steps are not shown.</span>
+        <button v-if="!designer.codeMode" class="jd-button" title="Takes changed numbers along; asks first if anything else was changed" @click="toNoCode">back to the steps</button>
       </div>
       <div v-else-if="noCode && !state" class="jd-banner">
         <span>The timeline could not be run; see the code's problems.</span>
@@ -50,7 +50,7 @@
 
 <script setup lang="ts">
 /** All of it, around the view: the joint's panels on the left, the Fixtures and the timeline
- * along the bottom. Over code without a timeline, or in expert mode, only the Fixtures. */
+ * along the bottom. Over code without a timeline, or edited by hand, only the Fixtures. */
 import { Lock, X } from "lucide-vue-next";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
@@ -83,7 +83,7 @@ let byHand = false;
 /** Why the code can't go back to no-code as it is, while that is being asked about. */
 const refusal = ref<string | null>(null);
 
-const noCode = computed(() => bridge.value?.mode === "timeline" && !bridge.value.expert);
+const noCode = computed(() => bridge.value?.mode === "timeline" && !bridge.value.asCode);
 const noCodeHelp = computed(() =>
   bridge.value?.mode === "code" ? "This joint was written by hand, so it has no steps to edit" : "Build the joint from steps; the code is written for you",
 );
@@ -100,9 +100,9 @@ async function toNoCode() {
   if (answer) designer.notice = null;
 }
 
-function toExpert() {
+function toCode() {
   refusal.value = null;
-  void send("expert");
+  void send("to_code");
 }
 
 function drop() {

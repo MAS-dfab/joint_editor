@@ -35,9 +35,9 @@ _Avoid_: beam order, assignment, argument mapping
 The steps a Joint Module was generated from, kept in its Fixture file as `timeline` and edited in the viewport instead of in the code (ADR-0024). It is not an input to a Run, which only sees the module it wrote. The beams it is shown on are the **Fixture**'s, as for any other module (ADR-0023). Open only while the code is still what those steps generate; **locked** once somebody has written in it, until they go back: with the numbers they changed, or without what they wrote (ADR-0020, ADR-0022).
 _Avoid_: history, recipe, graph, wizard
 
-**No-code mode**, **Expert mode**:
-The two ways to work on a Joint Module, chosen in the viewport. No-code shows the Timeline and its panels; expert shows the code, with the Knob, the Probe and the Panel. The module is the same file in both, and a hand-written one only has expert (ADR-0022).
-_Avoid_: beginner mode, code mode, view
+**No-code mode**, **Code mode**:
+The two ways to work on a Joint Module, chosen in the viewport. No-code shows the Timeline and its panels; code shows the module's text, with the Knob, the Probe and the Panel. The module is the same file in both, and a hand-written one only has code (ADR-0022).
+_Avoid_: beginner mode, expert mode, view
 
 **Step**:
 One entry of a Timeline: a plane, a measurement, a cut, a lap. Runs in order, may name what earlier ones made, and becomes a few lines of the module.

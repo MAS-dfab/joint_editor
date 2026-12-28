@@ -150,12 +150,6 @@ class DebugMark:
     geometry: Data
 
 
-# The geometry analyses a Run draws for its beams, by name, each the
-# compas_timber utility of the same idea (`joint_editor.analysis`). Here
-# rather than there so the Panel can name them without importing compas_timber.
-ANALYSES = ("incidence", "cross", "towards")
-
-
 @dataclass(frozen=True)
 class JointParam:
     """One of the joint's own constructor parameters, as this Run set it.
@@ -195,13 +189,12 @@ class BeamResult:
     """One beam's outcome.
 
     Its geometry when there is any, whether it is Live or Stale, and the
-    errors attached to it. `blank` is the beam with no features applied -
-    its blank box, extensions included - which, like `ref_sides`, needs no
-    working joint and so is there either way.
+    errors attached to it. `ref_sides` need no working joint and so are there
+    either way.
 
-    `edges` and `blank_edges` are the Brep's own edges for each of those -
-    the lines a cut actually made, which the meshes' triangulation hides -
-    one polyline per edge, a straight one with two points.
+    `edges` are the Brep's own edges - the lines a cut actually made, which the
+    mesh's triangulation hides - one polyline per edge, a straight one with two
+    points.
 
     `label_point` is where the viewport names the beam by its role: on its
     top face, part way towards the end furthest from the other beams, so a
@@ -213,9 +206,7 @@ class BeamResult:
     live: bool
     errors: tuple[BeamError, ...] = field(default_factory=tuple)
     ref_sides: tuple[RefSideFrame, ...] = field(default_factory=tuple)
-    blank: Mesh | None = None
     edges: tuple[Polyline, ...] = field(default_factory=tuple)
-    blank_edges: tuple[Polyline, ...] = field(default_factory=tuple)
     label_point: Point | None = None
 
 
@@ -235,7 +226,6 @@ class RunResult:
     debug_mark_failures: tuple[DebugMarkFailure, ...] = field(default_factory=tuple)
     probes: tuple[ProbeObservation, ...] = field(default_factory=tuple)
     params: tuple[JointParam, ...] = field(default_factory=tuple)
-    analysis: dict[str, tuple[DebugMark, ...]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

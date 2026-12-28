@@ -349,23 +349,6 @@ STEP_KINDS = {
             Field("undercut", "Allow undercuts (conical tool)", "bool", False, section="More"),
         ],
     },
-    # Six planes to choose: not offered any more, for the joints that have it.
-    "pocket": {
-        "label": "Pocket between planes",
-        "category": "processing",
-        "help": "A pocket in a beam: the box between six planes, milled from one of its sides.",
-        "fields": [
-            Field("beam", "Apply on", "role", section="Apply on"),
-            Field("side", "Milled from side", "side", "ref", section="Apply on"),
-            Field("top", "Top", "plane", section="Box"),
-            Field("bottom", "Bottom", "plane", section="Box"),
-            Field("side_a", "Side", "plane", section="Box"),
-            Field("side_b", "Other side", "plane", section="Box"),
-            Field("end_a", "End", "plane", section="Box"),
-            Field("end_b", "Other end", "plane", section="Box"),
-            Field("undercut", "Allow undercuts (conical tool)", "bool", False, section="Options"),
-        ],
-    },
     "slot": {
         "label": "Slot",
         "category": "processing",

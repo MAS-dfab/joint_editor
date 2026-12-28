@@ -6,125 +6,28 @@ readout stopped being a bespoke endpoint on the Viewport.
 """
 from __future__ import annotations
 
-from compas.datastructures import Mesh
-
-from joint_editor.environment import EDITABLE
-from joint_editor.environment import UNPACKAGED
-from joint_editor.environment import Origin
 from joint_editor.knobs import find_knob
 from joint_editor.probes import PROBE_LIMIT
 from joint_editor.probes import Probe
-from joint_editor.result import BeamResult
 from joint_editor.result import JointParam
 from joint_editor.result import ProbeObservation
-from joint_editor.result import RunResult
-from joint_editor.ui import ANALYSIS
 from joint_editor.ui import CURSOR
 from joint_editor.ui import DISPLAY
-from joint_editor.ui import ENVIRONMENT
-from joint_editor.ui import FEATURES
-from joint_editor.ui import FIXTURE
-from joint_editor.ui import GEOMETRY
 from joint_editor.ui import KNOB
-from joint_editor.ui import LABELS
 from joint_editor.ui import PARAM
 from joint_editor.ui import PARAMS
 from joint_editor.ui import PROBE
 from joint_editor.ui import REF_SIDES
 from joint_editor.ui import RENDER
 from joint_editor.ui import SAVE_PARAMS
-from joint_editor.ui import STATUS
 from joint_editor.ui import EditorPanel
 
 # The elements every panel has, in order, before anything the cursor adds.
-STANDING = [ENVIRONMENT, FIXTURE, LABELS, REF_SIDES, FEATURES, RENDER, ANALYSIS, GEOMETRY]
-
-def _beam(live: bool) -> BeamResult:
-    # A Stale beam is one this Run produced no geometry for; the viewport
-    # ghosts whatever it last drew for it.
-    mesh = Mesh.from_vertices_and_faces([[0, 0, 0], [1, 0, 0], [0, 1, 0]], [[0, 1, 2]]) if live else None
-    return BeamResult(mesh=mesh, role=None, live=live)
-
+STANDING = [REF_SIDES, RENDER]
 
 def _group(panel: EditorPanel, name: str) -> dict:
     (group,) = [g for g in panel.state()["groups"] if g["name"] == name]
     return group
-
-
-def _readout(panel: EditorPanel) -> dict:
-    (element,) = [e for e in panel.state()["elements"] if e["id"] == GEOMETRY]
-    return element
-
-
-def test_before_any_run_the_panel_says_it_is_waiting():
-    # The overlay renders whatever this holds from the moment the page loads,
-    # which is before the first Run has happened.
-    assert _readout(EditorPanel())["value"] == "waiting for a Run"
-
-
-def test_a_fully_live_run_reads_as_live():
-    panel = EditorPanel()
-
-    panel.show_run(RunResult(beams=(_beam(True), _beam(True))))
-
-    assert _readout(panel) == {
-        "type": "readout",
-        "id": GEOMETRY,
-        "label": "Geometry",
-        "group": "status",
-        "value": "2 beams live",
-        "tone": "ok",
-    }
-
-
-def test_one_beam_is_not_pluralised():
-    panel = EditorPanel()
-
-    panel.show_run(RunResult(beams=(_beam(True),)))
-
-    assert _readout(panel)["value"] == "1 beam live"
-
-
-def test_a_partly_stale_run_names_both_counts():
-    # Staleness is per beam (ADR-0004), so "stale" is never a property of the
-    # whole picture unless every beam has it.
-    panel = EditorPanel()
-
-    panel.show_run(RunResult(beams=(_beam(True), _beam(True), _beam(False))))
-
-    assert _readout(panel)["value"] == "2 live · 1 stale"
-    assert _readout(panel)["tone"] == "warn"
-
-
-def test_an_entirely_stale_run_reads_worse_than_a_partly_stale_one():
-    # The fuse has burned through and everything on screen is from an older
-    # Run - a worse state than "some of this is out of date".
-    panel = EditorPanel()
-
-    panel.show_run(RunResult(beams=(_beam(False), _beam(False))))
-
-    assert _readout(panel)["value"] == "2 stale"
-    assert _readout(panel)["tone"] == "bad"
-
-
-def test_a_run_with_no_beams_says_so_rather_than_claiming_zero_are_live():
-    panel = EditorPanel()
-
-    panel.show_run(RunResult(beams=()))
-
-    assert _readout(panel)["value"] == "no geometry"
-    assert _readout(panel)["tone"] == "muted"
-
-
-def test_a_run_that_says_the_same_thing_twice_does_not_rerender_the_panel():
-    panel = EditorPanel()
-    result = RunResult(beams=(_beam(True),))
-    panel.show_run(result)
-    before = panel.version
-
-    panel.show_run(result)
-
-    assert panel.version == before
 
 
 # ---- the knob slot -----------------------------------------------------------------------------
@@ -263,16 +166,6 @@ def test_the_knob_is_replaced_when_its_range_changes_under_it():
     assert _element(panel, KNOB)["max"] == 100.0
 
 
-def test_a_knob_and_a_run_do_not_disturb_each_other():
-    panel = EditorPanel()
-    _knob(panel, "depth = 12.0\n")
-
-    panel.show_run(RunResult(beams=(_beam(True),)))
-
-    assert _element(panel, GEOMETRY)["value"] == "1 beam live"
-    assert _element(panel, KNOB)["value"] == 12.0
-
-
 # ---- the probe slot ----------------------------------------------------------------------------
 
 
@@ -396,32 +289,6 @@ def _element(panel: EditorPanel, element_id: str) -> dict:
     return element
 
 
-def test_the_panel_says_which_compas_timber_drew_it():
-    panel = EditorPanel()
-
-    panel.show_environment(Origin(EDITABLE, "2.2.0", "/dev/compas_timber/src/compas_timber", "/dev/compas_timber"))
-
-    assert _element(panel, ENVIRONMENT) == {
-        "type": "readout",
-        "id": ENVIRONMENT,
-        "label": "compas_timber",
-        "group": "status",
-        "value": "2.2.0 · editable",
-        "tone": "muted",
-        "icon": "package",
-        "mono": "label",
-    }
-
-
-def test_a_compas_timber_with_no_package_behind_it_is_flagged():
-    # Nobody can say which version drew this, which is worth a glance.
-    panel = EditorPanel()
-
-    panel.show_environment(Origin(UNPACKAGED, location="/somewhere/compas_timber"))
-
-    assert _element(panel, ENVIRONMENT)["tone"] == "warn"
-
-
 def test_the_ref_sides_toggle_reports_each_flip():
     flips = []
     panel = EditorPanel(on_ref_sides=flips.append)
@@ -434,17 +301,15 @@ def test_the_ref_sides_toggle_reports_each_flip():
 
 
 def test_the_display_controls_report_each_change():
-    features, modes = [], []
-    panel = EditorPanel(on_features=features.append, on_render_mode=modes.append)
+    modes = []
+    panel = EditorPanel(on_render_mode=modes.append)
 
-    panel.handle(FEATURES, False)
-    panel.handle(RENDER, "wireframe")
-    panel.handle(RENDER, "wireframe")  # re-posted, not changed
+    panel.handle(RENDER, "ghosted")
+    panel.handle(RENDER, "ghosted")  # re-posted, not changed
     panel.handle(RENDER, "shaded")
 
-    assert features == [False]
-    assert modes == ["wireframe", "shaded"]
-    assert _element(panel, RENDER)["options"] == ["shaded", "wireframe", "ghosted"]
+    assert modes == ["ghosted", "shaded"]
+    assert _element(panel, RENDER)["options"] == ["shaded", "ghosted"]
 
 
 def test_joint_parameters_get_controls_that_update_in_place_and_keep_ints_ints():
@@ -491,12 +356,10 @@ def test_each_element_lands_in_its_group_and_each_group_in_its_slot():
     def members(group: str) -> set[str]:
         return {i for i, g in groups.items() if g == group}
 
-    assert members(STATUS) == {ENVIRONMENT, FIXTURE, GEOMETRY}
-    assert members(DISPLAY) == {LABELS, REF_SIDES, FEATURES, RENDER, ANALYSIS}
+    assert members(DISPLAY) == {REF_SIDES, RENDER}
     assert members(PARAMS) == {PARAM + "setback", SAVE_PARAMS}
     assert members(CURSOR) == {KNOB}
     slots = {g["name"]: (g["slot"], g.get("title")) for g in panel.state()["groups"]}
-    assert slots[STATUS] == ("status", None)
     assert slots[DISPLAY] == ("toolbar", None)
     assert slots[PARAMS] == ("card", "Parameters")
     assert slots[CURSOR] == ("card", "At cursor")

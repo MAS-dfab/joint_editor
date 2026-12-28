@@ -21,8 +21,7 @@
 
       <component :is="section.name === 'More' ? 'details' : 'section'" v-for="section in sections" :key="`${step.id} ${section.name}`" class="jd-section">
         <summary v-if="section.name === 'More'" class="jd-slash">more</summary>
-        <h4 v-else>{{ section.name }}</h4>
-        <div class="jd-section-fields" :class="{ 'jd-box': section.name === 'Box' }">
+        <div class="jd-section-fields">
           <template v-for="field in section.fields" :key="field.key">
             <!-- the beam it applies on -->
             <span v-if="field.type === 'role' && field.label !== section.name" class="jd-field-label">{{ field.name }}</span>
@@ -110,19 +109,11 @@
         <ProcessingValues :processings="state.machining" />
       </section>
 
-      <section class="jd-section jd-only-if">
-        <h4>Only if</h4>
-        <TextField :model-value="step.condition" mono placeholder="always (e.g. mill_depth > 0)" :title="EXPRESSION_HELP" @commit="set('condition', $event)" />
-      </section>
-
       <div class="jd-actions">
         <button :title="step.suppressed ? 'Use it again' : 'Leave it out, without deleting it'" @click="set('suppressed', !step.suppressed)">
           <EyeOff v-if="!step.suppressed" class="size-4" />
           <Eye v-else class="size-4" />
           {{ step.suppressed ? "Unsuppress" : "Suppress" }}
-        </button>
-        <button class="jd-roll-back" title="Roll the timeline back to before this step" @click="send('set_marker', { index })">
-          <StepBack class="size-4" /> Roll back here
         </button>
         <button :disabled="index === 0" title="Earlier in the timeline" @click="send('move_step', { id: step.id, to: index - 1 })">
           <ChevronLeft class="size-4" />
@@ -139,7 +130,7 @@
 </template>
 
 <script setup lang="ts">
-import { ChevronLeft, ChevronRight, Eye, EyeOff, StepBack, Trash2 } from "lucide-vue-next";
+import { ChevronLeft, ChevronRight, Eye, EyeOff, Trash2 } from "lucide-vue-next";
 import { computed } from "vue";
 
 import { CATEGORY_COLORS, STEP_ICONS } from "./icons";
@@ -168,7 +159,7 @@ const note = computed(() => {
   const status = step.value ? state.value?.status[step.value.id] : undefined;
   if (status === "inactive") return "It does nothing now: its condition is false.";
   if (status === "not_reached") return "Not run: an earlier step failed.";
-  if (status === "skipped") return step.value?.suppressed ? "Suppressed: left out of the code." : "Rolled back: after the timeline's marker.";
+  if (status === "skipped") return "Suppressed: left out of the code.";
   return "";
 });
 
