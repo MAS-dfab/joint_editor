@@ -69,27 +69,19 @@ if (exported.status !== 0) {
   console.error("\nexporting requirements from uv.lock failed.");
   process.exit(exported.status ?? 1);
 }
-// Our own compas_timber is a commit in git, not on an index. It is built here and travels as a
-// wheel like the two above, so that who installs the extension doesn't need git.
-const own = /^compas-timber @ git\+\S+@[0-9a-f]{40}$/m.exec(exported.stdout)?.[0];
-if (!own) {
-  console.error("\nuv.lock doesn't hold compas_timber at a commit in git.");
+// Our own compas_timber is a commit on GitHub, not on an index. It is fetched like the others when the
+// environment is built, as the zip GitHub has of that commit: for a `git+` address one would need git.
+const own = /^compas-timber @ git\+(https:\/\/github\.com\/\S+?)(?:\.git)?@([0-9a-f]{40})$/m;
+if (!own.test(exported.stdout)) {
+  console.error("\nuv.lock doesn't hold compas_timber at a commit on GitHub.");
   process.exit(1);
 }
-writeFileSync(join(vendorDir, "requirements.txt"), exported.stdout.replace(own, ""));
-const built = spawnSync("uv", ["tool", "run", "pip", "wheel", "--no-deps", "--wheel-dir", vendorDir, own], {
-  cwd: repoRoot,
-  stdio: "inherit",
-});
-if (built.status !== 0) {
-  console.error(`\nbuilding ${own} failed.`);
-  process.exit(built.status ?? 1);
-}
+writeFileSync(join(vendorDir, "requirements.txt"), exported.stdout.replace(own, "compas-timber @ $1/archive/$2.zip"));
 writeFileSync(join(vendorDir, "environment.json"), JSON.stringify({ python }, null, 2) + "\n");
 
 const wheels = readdirSync(vendorDir).filter((name) => name.endsWith(".whl"));
-if (wheels.length !== packages.length + 1) {
-  console.error(`\nexpected ${packages.length + 1} wheels in vendor/, found ${wheels.length}: ${wheels.join(", ")}`);
+if (wheels.length !== packages.length) {
+  console.error(`\nexpected ${packages.length} wheels in vendor/, found ${wheels.length}: ${wheels.join(", ")}`);
   process.exit(1);
 }
 console.log(`vendored ${wheels.join(", ")}`);
