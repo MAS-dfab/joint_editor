@@ -46,6 +46,15 @@ def test_a_git_install_names_its_commit_shortened():
     assert origin.summary == "2.2.0 · git 773a828"
 
 
+def test_the_zip_of_a_commit_on_github_names_the_commit_too():
+    commit = "773a82805485d660b4b56cdec9b30db7709023f7"
+    url = f"https://github.com/MAS-dfab/compas_timber/archive/{commit}.zip"
+
+    origin = origin_from(INSTALLED, "2.2.0", {"url": url, "archive_info": {}}, SITE)
+
+    assert origin.summary == "2.2.0 · git 773a828"
+
+
 def test_an_install_with_no_direct_url_came_from_an_index():
     origin = origin_from(INSTALLED, "2.2.0", None, SITE)
 

@@ -25,6 +25,7 @@ from __future__ import annotations
 import importlib.metadata
 import importlib.util
 import json
+import re
 import site
 from dataclasses import dataclass
 from pathlib import Path
@@ -40,6 +41,9 @@ LOCAL = "local"
 RELEASE = "release"
 UNPACKAGED = "unpackaged"
 MISSING = "missing"
+
+#: The zip GitHub has of a commit: how the extension fetches `compas_timber` (scripts/vendor-wheels.mjs)
+_GITHUB_ZIP = re.compile(r"https://github\.com/[^/]+/[^/]+/archive/([0-9a-f]{40})\.zip$")
 
 
 @dataclass(frozen=True)
@@ -149,6 +153,8 @@ def origin_from(
         return Origin(EDITABLE, version, location, _file_path(url) if url else None)
     if "vcs_info" in direct_url:
         return Origin(GIT, version, location, direct_url["vcs_info"].get("commit_id"))
+    if zipped := _GITHUB_ZIP.match(url or ""):
+        return Origin(GIT, version, location, zipped[1])
     if url:
         return Origin(LOCAL, version, location, url)
     return Origin(RELEASE, version, location)
