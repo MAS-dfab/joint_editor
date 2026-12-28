@@ -158,7 +158,7 @@ export interface Existing {
 export interface OpenFile {
   looking: boolean;
   path: string | null;
-  mine: { path: string; name: string }[];
+  mine: { path: string; name: string; topology: string }[];
 }
 
 /** What the timeline's panels draw: the design, and what it came to on the Fixture. */

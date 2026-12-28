@@ -15,6 +15,8 @@ import { Logger } from "./log";
 interface Own {
   path: string;
   name: string;
+  /** How its beams meet: "L", "T" or "X". */
+  topology: string;
 }
 
 /** What the page knows about the open file besides what the bridge says. */
@@ -143,7 +145,7 @@ export class Joints {
         const module = file.fsPath.replace(/\.fixture\.json$/, ".py");
         const design = JSON.parse(await fs.promises.readFile(file.fsPath, "utf8")).timeline;
         if (design?.name && fs.existsSync(module)) {
-          mine.push({ path: module, name: design.name });
+          mine.push({ path: module, name: design.name, topology: design.topology });
         }
       } catch (error) {
         this.log.debug(`${file.fsPath} is no joint: ${(error as Error).message}`);

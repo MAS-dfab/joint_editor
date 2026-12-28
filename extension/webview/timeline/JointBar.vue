@@ -7,7 +7,7 @@
       <optgroup :label="`existing, ${topology}`">
         <option v-for="one in existing" :key="one.joint" :value="`look:${one.joint}`">{{ one.title }}</option>
       </optgroup>
-      <optgroup v-if="mine.length" label="local/custom">
+      <optgroup v-if="mine.length" :label="`local/custom, ${topology}`">
         <option v-for="one in mine" :key="one.path" :value="`open:${one.path}`">{{ one.name }}</option>
       </optgroup>
       <optgroup label="new">
@@ -31,16 +31,18 @@ const state = computed(() => designer.state);
 const design = computed(() => state.value?.design);
 const file = computed(() => designer.file);
 const library = computed(() => designer.bridge?.library ?? []);
-const scratch = computed(() => Boolean(design.value) && !state.value?.base && design.value!.roles.length === 2);
+/** Two beams of one's own with nothing on them yet: how they meet is still open. */
+const untouched = computed(() => Boolean(design.value) && !file.value.looking && !state.value?.base && design.value!.roles.length === 2 && !design.value!.steps.length);
 const topology = computed(() => design.value?.topology ?? designer.bridge?.topology ?? "T");
 const existing = computed(() => library.value.filter((one) => one.topology === topology.value));
 const busy = ref(false);
 
-/** One's own joints, the open one included when it is not in the open folder. */
+/** One's own joints whose beams meet this way, and always the open one. */
 const mine = computed(() => {
   const { path, mine: listed } = file.value;
-  if (!path || listed.some((one) => one.path === path)) return listed;
-  return [...listed, { path, name: design.value?.name ?? designer.bridge?.module ?? path }];
+  const alike = listed.filter((one) => one.path === path || one.topology === topology.value);
+  if (!path || alike.some((one) => one.path === path)) return alike;
+  return [...alike, { path, name: design.value?.name ?? designer.bridge?.module ?? path, topology: topology.value }];
 });
 const value = computed(() => (file.value.looking ? `look:${state.value?.base?.joint}` : `open:${file.value.path}`));
 
@@ -50,10 +52,10 @@ async function open(kind: "look" | "scratch" | "open", what: string) {
   busy.value = false;
 }
 
-/** One's own two beams are put together the other way; from an existing joint, to its like where the beams meet so. */
+/** To the existing joints whose beams meet so, the like of the open one first. One's own file stays as it is. */
 function meet(key: string) {
   if (key === topology.value) return;
-  if (scratch.value) {
+  if (untouched.value) {
     void send("set_design", { field: "topology", value: key });
     return;
   }
