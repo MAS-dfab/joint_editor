@@ -15,6 +15,7 @@
         <label class="jd-catalogue-search">
           <Search class="size-4" />
           <input ref="search" v-model="query" placeholder="Find: cut, lap, hole…" aria-label="Find a processing" @keydown.enter="addFirst" />
+          <button type="button" class="jd-tool" title="Close (Esc)" @click="adding = false"><X class="size-4" /></button>
         </label>
         <div class="jd-segments jd-beams jd-catalogue-beams" role="radiogroup" aria-label="Which beam">
           <button

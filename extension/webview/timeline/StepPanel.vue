@@ -1,6 +1,10 @@
 <template>
   <div v-if="state" class="jd-panel">
     <template v-if="made">
+      <header class="jd-step-header">
+        <strong class="jd-grow">{{ made.label }}</strong>
+        <button class="jd-tool" title="Close: no processing chosen" @click="send('select', null)"><X class="size-4" /></button>
+      </header>
       <ProcessingValues :processings="state.machining" open />
     </template>
     <p v-else-if="!step" class="jd-hint">
@@ -15,6 +19,7 @@
           <button v-if="state.design.topology === 'L'" class="jd-slash" title="The two beams change places" @click="set('beam', step.fields.into)">swap beams</button>
         </template>
         <TextField v-else class="jd-grow" :model-value="step.label" title="The step's name in the timeline and in the code's comments" @commit="set('label', $event)" />
+        <button class="jd-tool" title="Close: no step chosen" @click="send('select', null)"><X class="size-4" /></button>
       </header>
       <p v-if="error" class="jd-error" role="alert">{{ error }}</p>
       <p v-else-if="note" class="jd-note">{{ note }}</p>
@@ -130,7 +135,7 @@
 </template>
 
 <script setup lang="ts">
-import { ChevronLeft, ChevronRight, Eye, EyeOff, Trash2 } from "lucide-vue-next";
+import { ChevronLeft, ChevronRight, Eye, EyeOff, Trash2, X } from "lucide-vue-next";
 import { computed } from "vue";
 
 import { CATEGORY_COLORS, STEP_ICONS } from "./icons";

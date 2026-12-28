@@ -25,10 +25,12 @@
     <div v-if="form.own" class="jd-row">
       <TextField class="jd-grow" :model-value="form.name" title="The Fixture's name" @commit="send('fixture_rename', { name: $event })" />
       <button class="jd-tool jd-danger" title="Delete this Fixture" @click="send('fixture_remove')"><Trash2 class="size-4" /></button>
+      <button class="jd-tool" title="Close (Esc)" @click="open = false"><X class="size-4" /></button>
     </div>
     <div v-else class="jd-row">
       <strong class="jd-grow">{{ form.name }}</strong>
       <button class="jd-button jd-primary" @click="duplicate">Duplicate to change</button>
+      <button class="jd-tool" title="Close (Esc)" @click="open = false"><X class="size-4" /></button>
     </div>
     <template v-if="form.angle !== null">
       <label class="jd-fixture-row">
@@ -54,8 +56,8 @@
 <script setup lang="ts">
 /** The Fixtures the joint is tried against (ADR-0019): how it came out on each, the one it is
  * drawn on, and the beams of that one. They are there for hand-written joints too. */
-import { Trash2 } from "lucide-vue-next";
-import { computed, ref } from "vue";
+import { Trash2, X } from "lucide-vue-next";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 
 import { designer, send, type BridgeState, type FixtureRow } from "./state";
 import TextField from "./TextField.vue";
@@ -80,6 +82,12 @@ function tooltip(row: FixtureRow) {
   const outcome = { ok: "The joint runs on it", error: row.message ?? "The joint fails on it", pending: "Being tried" }[row.status];
   return `${outcome}${row.own ? "" : "\nShips with Joint Editor"}`;
 }
+
+const escaped = (event: KeyboardEvent) => {
+  if (event.key === "Escape") open.value = false;
+};
+onMounted(() => window.addEventListener("keydown", escaped));
+onBeforeUnmount(() => window.removeEventListener("keydown", escaped));
 
 async function duplicate() {
   await send("fixture_copy");
