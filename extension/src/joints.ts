@@ -19,6 +19,12 @@ interface Own {
   topology: string;
 }
 
+/** A closed shape drawn in Rhino. */
+interface Profile {
+  name: string;
+  points: [number, number][];
+}
+
 /** What the page knows about the open file besides what the bridge says. */
 export interface OpenJoint {
   /** An existing joint that is only looked at: it can't be added to. */
@@ -33,7 +39,7 @@ interface Editor {
   /** Asks where a new joint goes. */
   askWhere(title: string): Promise<vscode.Uri | undefined>;
   /** Runs the module and shows it in the page. */
-  show(document: vscode.TextDocument): Promise<void>;
+  show(uri: vscode.Uri): Promise<void>;
   /** The page is to be told again what is open. */
   changed(): void;
 }
@@ -87,7 +93,7 @@ export class Joints {
   }
 
   /** What the page asks for. */
-  async handle(body: Record<string, unknown>): Promise<null> {
+  async handle(body: Record<string, unknown>): Promise<unknown> {
     const { action, value } = body as { action?: string; value?: string };
     if (action === "look" && value) {
       await this.look(value);
@@ -97,8 +103,34 @@ export class Joints {
       await this.start(["--like", this.current], "Start your own joint from this one");
     } else if (action === "open" && value && this.mine.some((one) => one.path === value)) {
       await this.open(vscode.Uri.file(value));
+    } else if (action === "profiles") {
+      return this.profiles();
     }
     return null;
+  }
+
+  /** The profiles in a sections.json the person chooses, as Anja's script in Rhino writes them; null if none was chosen. */
+  private async profiles(): Promise<Profile[] | null> {
+    const [file] =
+      (await vscode.window.showOpenDialog({
+        title: "Load a profile",
+        openLabel: "Load",
+        filters: { "Profiles from Rhino": ["json"] },
+        defaultUri: this.current && !this.isLooking(vscode.Uri.file(this.current)) ? vscode.Uri.file(path.dirname(this.current)) : undefined,
+      })) ?? [];
+    if (!file) {
+      return null;
+    }
+    let sections: Profile[] = [];
+    try {
+      sections = JSON.parse(await fs.promises.readFile(file.fsPath, "utf8")).sections ?? [];
+    } catch (error) {
+      this.log.info(`${file.fsPath} can't be read: ${(error as Error).message}`);
+    }
+    if (!sections.length) {
+      throw new Error(`There are no profiles in ${path.basename(file.fsPath)}. It has to be a sections.json written from Rhino.`);
+    }
+    return sections.map(({ name, points }) => ({ name, points }));
   }
 
   /** Opens the joint worked on last, or an existing one to look at. */
@@ -133,7 +165,7 @@ export class Joints {
   }
 
   private async open(uri: vscode.Uri): Promise<void> {
-    await this.editor.show(await vscode.workspace.openTextDocument(uri));
+    await this.editor.show(uri);
   }
 
   /** The joints with a timeline in the open folder. */

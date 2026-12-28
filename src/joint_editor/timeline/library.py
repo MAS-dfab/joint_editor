@@ -15,7 +15,7 @@ from typing import Any
 
 from joint_editor.fixture import BeamSpec
 
-Value = float | bool | str
+Value = float | bool | str | list
 
 
 @dataclass(frozen=True)
@@ -28,7 +28,7 @@ class Setting:
     name: str
     label: str
     help: str
-    kind: str = "length"  # "length", "angle", "number", "bool" or "choice"
+    kind: str = "length"  # "length", "angle", "number", "bool", "choice" or "profile": the points of a closed outline
     low: float | None = None
     high: float | None = None
     default: Value | None = None
@@ -56,6 +56,12 @@ class Setting:
                 message = f"{self.label}: choose one of {', '.join(self.options)}"
                 raise ValueError(message)
             return str(value)
+        if self.kind == "profile":
+            try:
+                return [[float(x), float(y)] for x, y in value]
+            except (TypeError, ValueError):
+                message = f"{self.label}: a profile is a list of points, each an x and a y"
+                raise ValueError(message) from None
         try:
             return float(str(value).replace(",", "."))
         except ValueError:
@@ -79,12 +85,13 @@ class Existing:
     names_sides: bool = True  # has main_beam_ref_side_index and cross_beam_ref_side_index
     beams: tuple[str, tuple[BeamSpec, ...]] | None = None
     needs: str = ""  # what the beams have to be like, where it can't be made on any that meet so
+    starts: tuple[tuple[str, Value], ...] = ()  # settings the editor starts with, where not as the constructor does
 
 
 def _beams(name: str, main: tuple, cross: tuple, z_vector: tuple | None = None) -> tuple[str, tuple[BeamSpec, ...]]:
     return name, (
-        BeamSpec(centerline=_line(main), width=60, height=120, z_vector=z_vector),
-        BeamSpec(centerline=_line(cross), width=60, height=120),
+        BeamSpec(centerline=_line(main), width=80, height=80, z_vector=z_vector),
+        BeamSpec(centerline=_line(cross), width=80, height=80),
     )
 
 
@@ -117,6 +124,8 @@ _TENON = (
     ),
     Setting("shape_radius", "Corner radius", "Only for corners set to radius.", "length", 0, 100),
 )
+#: Rectangular, as one draws a tenon; compas_timber's own are round.
+_SQUARE = (("tenon_shape", "square"),)
 _DOVETAIL = (
     Setting("length", "Length", "How far it reaches from the open side, where it is slid in.", "length", 1, 300),
     Setting("width", "Width", "How wide it is at its closed, narrow end.", "length", 1, 150),
@@ -204,6 +213,7 @@ LIBRARY: dict[str, Existing] = {
             "L",
             "A tenon on one beam sits in a mortise in the other.",
             _TENON,
+            starts=_SQUARE,
         ),
         Existing("TButtJoint", "Butt", "T", "The end of one beam stands against the side of the other.", (_MILL,)),
         Existing("TLapJoint", "Lap", "T", "Each beam gives up part of its thickness.", _LAP, names_sides=False),
@@ -255,6 +265,7 @@ LIBRARY: dict[str, Existing] = {
             "T",
             "A tenon on the end of one beam sits in a mortise in the other.",
             _TENON,
+            starts=_SQUARE,
         ),
         Existing(
             "TDovetailJoint",
@@ -281,10 +292,8 @@ LIBRARY: dict[str, Existing] = {
                 Setting(
                     "section",
                     "Shape",
-                    "The shape of the lap, seen from above.",
-                    "choice",
-                    default="rectangle",
-                    options=("rectangle", "chevron", "arrow", "swallowtail", "hexagon", "parallelogram"),
+                    "The shape of the lap, seen from above: x towards the line it turns about, y across the cross beam.",
+                    "profile",
                 ),
                 Setting(
                     "rotation_radius",
@@ -345,7 +354,7 @@ LIBRARY: dict[str, Existing] = {
             "X",
             "Only one of the two crossing beams is cut.",
             (),
-            beams=_beams("One above the other", ((500, -500, 80), (500, 500, 80)), ((0, 0, 0), (1000, 0, 0))),
+            beams=_beams("One above the other", ((500, -500, 40), (500, 500, 40)), ((0, 0, 0), (1000, 0, 0))),
             names_beams=False,
             names_sides=False,
         ),

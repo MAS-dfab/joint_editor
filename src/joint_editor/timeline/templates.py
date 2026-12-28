@@ -237,20 +237,21 @@ TEMPLATES = {
     "l_butt": ("L butt", "Two ends meet: one butts, one runs through", l_butt),
     "l_miter": ("L miter", "Two ends meet, both cut on the halfway plane", l_miter),
     "multi_step_lap": ("Multi-step lap", "Two beams cross at a slant, lapped with walls in steps", multi_step_lap),
-    "rotational_lap": ("Rotational lap", "main_beam turns into cross_beam, under a hook that holds it (Anja's)", rotational_lap),
-    "rotational_chevron": ("Rotational chevron", "The rotational lap as an arrow, its walls leaning like a dovetail cutter (Anja's)", rotational_chevron),
     "x_half_lap": ("X half lap", "Two beams cross, each lapped half deep", x_half_lap),
 }
+
+#: Not offered any more, since compas_timber has a `RotationalLapJoint`: what shows that joints made from them still open
+RETIRED = {"rotational_lap": rotational_lap, "rotational_chevron": rotational_chevron}
 
 
 #: What a template opens on, where the first Stock Fixture of its topology won't do: key -> (name, beams).
 #: This one needs a slant. The beams cross 2 mm off their middles, so that each has a nearer end.
 BEAMS = {
     "multi_step_lap": (
-        "45°, 100 × 100",
+        "45°, 80 × 80",
         [
-            BeamSpec(Line(Point(-211.4, -211.4, 0), Point(212.8, 212.8, 0)), 100, 100),
-            BeamSpec(Line(Point(-299, 0, 0), Point(301, 0, 0)), 100, 100),
+            BeamSpec(Line(Point(-211.4, -211.4, 0), Point(212.8, 212.8, 0)), 80, 80),
+            BeamSpec(Line(Point(-299, 0, 0), Point(301, 0, 0)), 80, 80),
         ],
     ),
 }
@@ -263,7 +264,7 @@ def existing(joint: str) -> dict:
     """A joint that starts from one of compas_timber's, with nothing added yet."""
     base = LIBRARY[joint]
     design = _design(f"My{joint}", base.help, base.topology)
-    design["base"] = {"joint": joint, "values": {}}
+    design["base"] = {"joint": joint, "values": dict(base.starts)}
     return design
 
 

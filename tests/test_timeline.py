@@ -7,6 +7,7 @@ import copy
 import json
 import math
 import time
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -39,6 +40,7 @@ from joint_editor.timeline.source import carried
 from joint_editor.timeline.source import design_in
 from joint_editor.timeline.source import untouched
 from joint_editor.timeline.templates import BEAMS
+from joint_editor.timeline.templates import RETIRED
 from joint_editor.timeline.templates import TEMPLATES
 from joint_editor.timeline.templates import template
 from joint_editor.timeline.view import _Scene
@@ -48,7 +50,7 @@ PATH = "joint.py"
 
 
 def _design(template="t_butt"):
-    return TEMPLATES[template][2]()
+    return RETIRED[template]() if template in RETIRED else TEMPLATES[template][2]()
 
 
 def _source(template="t_butt"):
@@ -60,7 +62,7 @@ def _source(template="t_butt"):
 
 @pytest.mark.parametrize("topology", ["TOPO_T", "TOPO_L", "TOPO_X"])
 def test_every_stock_topology_comes_with_several_fixtures(topology):
-    assert len(stock_fixtures(topology)) >= 5
+    assert len(stock_fixtures(topology)) >= 4
 
 
 @pytest.mark.parametrize(("angle", "slope"), [(90, 0), (60, 0), (45, 30)])
@@ -106,7 +108,7 @@ def test_removing_the_last_fixture_removes_the_file(tmp_path):
 # --- A file that generates and reads back -------------------------------------
 
 
-@pytest.mark.parametrize("template", TEMPLATES)
+@pytest.mark.parametrize("template", [*TEMPLATES, *RETIRED])
 def test_a_template_reads_back_untouched_and_runs(template):
     source = _source(template)
     design = _design(template)
@@ -121,8 +123,12 @@ def test_a_template_reads_back_untouched_and_runs(template):
         assert all(step["status"] == "ok" for step in _statuses(design, fixture))
 
 
+def _upright(fixture):
+    return replace(fixture, beams=tuple(replace(beam, width=60, height=120) for beam in fixture.beams))
+
+
 def test_the_beams_of_a_rotational_lap_fill_each_other():
-    fixture = stock_fixtures("TOPO_X")[0].fixture
+    fixture = _upright(stock_fixtures("TOPO_X")[0].fixture)
     main, cross = _Scene(_design("rotational_lap"), fixture).preview.beams
     # what Anja's XRotationalLapJoint leaves of the same beams, with its floor at the same height
     assert main.geometry.volume == pytest.approx(6884823, abs=20)
@@ -215,7 +221,7 @@ def test_a_rotational_lap_says_what_it_needs():
     sloped = next(one.fixture for one in stock_fixtures("TOPO_X") if one.name == "Sloped 15°")
     assert any("lie flat" in text for text in _Scene(design, sloped).preview.errors.values())
     next(one for one in design["parameters"] if one["name"] == "floor_depth")["expression"] = "110"
-    assert any("no room to turn" in text for text in _Scene(design, stock_fixtures("TOPO_X")[0].fixture).preview.errors.values())
+    assert any("no room to turn" in text for text in _Scene(design, _upright(stock_fixtures("TOPO_X")[0].fixture)).preview.errors.values())
 
 
 @pytest.mark.parametrize("angle", [30, 45, 60])
@@ -715,7 +721,7 @@ def test_a_timeline_is_drawn_and_tried_on_every_fixture(editor):
     state = editor.until(_checked)
     assert state["mode"] == "timeline"
     assert set(state["view"]["status"].values()) == {"ok"}
-    assert [one["status"] for one in state["fixtures"]["list"]] == ["ok"] * 5
+    assert [one["status"] for one in state["fixtures"]["list"]] == ["ok"] * 4
     assert editor.bridge._viewport.by_role
 
 
@@ -823,7 +829,7 @@ def test_a_joint_of_three_beams_is_drawn_on_its_own(editor):
 
     state = editor.until(lambda state: state["design"] and len(state["design"]["roles"]) == 3 and _checked(state))
 
-    assert [one["status"] for one in state["fixtures"]["list"]] == ["ok"] * 5
+    assert [one["status"] for one in state["fixtures"]["list"]] == ["ok"] * 4
     assert editor.run()["pushed"]
     assert editor.state["mode"] == "timeline"
     assert _third_beam(editor) == ([500, 0, 0], [500, -600, 0])

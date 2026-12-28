@@ -125,12 +125,12 @@ export interface Setting {
   name: string;
   label: string;
   help: string;
-  kind: "length" | "angle" | "number" | "bool" | "choice";
+  kind: "length" | "angle" | "number" | "bool" | "choice" | "profile";
   min: number | null;
   max: number | null;
   default: number | boolean | string | null;
   options: string[];
-  value: number | boolean | string | null;
+  value: number | boolean | string | [number, number][] | null;
   /** Set here; else the joint works it out from the beams */
   given: boolean;
 }
@@ -284,13 +284,20 @@ export async function send(action: string, data?: unknown): Promise<Answer | nul
 }
 
 /** Asks VS Code for another joint: an existing one, one's own, or a new one. */
-export async function ask(action: "look" | "scratch" | "own" | "open", value?: string): Promise<void> {
+export async function ask(action: "look" | "scratch" | "own" | "open" | "profiles", value?: string): Promise<unknown> {
   const host = (window as { jointEditorHost?: Host }).jointEditorHost;
   try {
-    await host?.request("joint", { action, value });
+    return await host?.request("joint", { action, value });
   } catch (error) {
     designer.notice = error instanceof Error ? error.message : String(error);
+    return null;
   }
+}
+
+/** A profile drawn in Rhino, from the sections.json it was written to. */
+export interface Profile {
+  name: string;
+  points: [number, number][];
 }
 
 /** The selected step, if any. */

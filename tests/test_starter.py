@@ -94,7 +94,7 @@ def test_the_starter_butts_the_main_beam_against_the_cross_beam(starter_source, 
 
     A `JackRafterCut` keeps the material behind its plane's normal, and a
     reference side's normal points out of its beam - so getting this
-    backwards leaves a 30 mm stub rather than a 570 mm beam, while still
+    backwards leaves a 40 mm stub rather than a 560 mm beam, while still
     reporting a perfectly successful Run.
     """
     result = run(starter_source, starter_fixture, filename=str(scaffolded[0]))
@@ -102,9 +102,9 @@ def test_the_starter_butts_the_main_beam_against_the_cross_beam(starter_source, 
     main_beam = result.beams[0]
     assert main_beam.role == "main_beam"
 
-    # The cross beam spans y in [-30, 30], so the main beam starts at its face.
+    # The cross beam spans y in [-40, 40], so the main beam starts at its face.
     start, end = y_range(main_beam)
-    assert start == pytest.approx(30.0)
+    assert start == pytest.approx(40.0)
     assert end == pytest.approx(600.0)
 
 
@@ -121,7 +121,7 @@ def test_the_starter_setback_opens_a_gap(starter_source, starter_fixture, scaffo
     result = run(starter_source, fixture, filename=str(scaffolded[0]))
 
     start, _ = y_range(result.beams[0])
-    assert start == pytest.approx(30.0 + setback)
+    assert start == pytest.approx(40.0 + setback)
 
 
 def test_the_starter_setback_is_reported_editable(starter_source, starter_fixture, scaffolded):

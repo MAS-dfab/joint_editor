@@ -25,6 +25,7 @@ from joint_editor.timeline.design import rename_parameter
 from joint_editor.timeline.design import rename_references
 from joint_editor.timeline.design import rename_role
 from joint_editor.timeline.design import runs_along
+from joint_editor.timeline.library import LIBRARY
 from joint_editor.timeline.library import setting
 
 # The topologies of two beams, L and T, and what each is called with a third beam.
@@ -140,7 +141,8 @@ def _add_step(design: dict, data: dict, selected: str | None) -> str:
 
 def _change_beam(design: dict, step: dict, field: str, value: str) -> None:
     """Turn a step round for another beam, so that it still fits: what it started with becomes what it starts with
-    on that beam, and in what was changed since, the two beams change places."""
+    on that beam, and in what was changed since, the two beams change places.
+    """
     fields, before, owner = step["fields"], step["fields"][field], step["fields"].get("beam")
     if before == value or before not in design["roles"]:
         return
@@ -216,7 +218,7 @@ def _remove_beam(design: dict, data: dict, _selected: str | None) -> None:
 
 
 def _set_base_value(design: dict, data: dict, _selected: str | None) -> None:
-    """Set one of the numbers of the joint started from; None leaves it to the joint again."""
+    """Set one of the numbers of the joint started from; None puts back what it starts with."""
     base = design.get("base")
     if not base:
         message = "this joint does not start from another one"
@@ -225,6 +227,7 @@ def _set_base_value(design: dict, data: dict, _selected: str | None) -> None:
     values = base.setdefault("values", {})
     if value is None or value == "":
         values.pop(one.name, None)
+        values.update(pair for pair in LIBRARY[base["joint"]].starts if pair[0] == one.name)
     else:
         values[one.name] = one.clean(value)
 

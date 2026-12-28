@@ -2,13 +2,13 @@
   "beams": [
     {
       "centerline": [[500, 0, 0], [500, 600, 0]],
-      "width": 60,
-      "height": 120
+      "width": 80,
+      "height": 80
     },
     {
       "centerline": [[0, 0, 0], [1000, 0, 0]],
-      "width": 60,
-      "height": 120
+      "width": 80,
+      "height": 80
     }
   ],
   "role_bindings": {

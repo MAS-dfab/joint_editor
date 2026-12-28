@@ -1622,6 +1622,15 @@ details.jd-section > summary {
   margin-bottom: 6px;
 }
 
+.jd-profile {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  fill: color-mix(in srgb, var(--je-muted) 25%, transparent);
+  stroke: var(--je-text);
+  stroke-width: 0.02;
+}
+
 /* What a step uses: words, not boxes. */
 .jd-card-uses code,
 .jd-card-uses code:hover {

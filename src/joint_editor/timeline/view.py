@@ -235,8 +235,8 @@ class _Scene:
         settings = []
         for one in base.settings:
             value = given.get(one.name, self.preview.base_values.get(one.name, one.default))
-            shown = value if value is None or isinstance(value, (bool, str)) else round(float(value), 2)
-            settings.append({**one.data(), "value": shown, "given": one.name in given})
+            shown = value if value is None or isinstance(value, (bool, str, list)) else round(float(value), 2)
+            settings.append({**one.data(), "value": shown, "given": one.name in given and (one.name, given[one.name]) not in base.starts})
         processings = [
             {
                 "id": f"base:{index}",
@@ -494,6 +494,8 @@ def _in_numbers(values: dict[str, Any]) -> list[tuple[str, Any]]:
     for name, value in values.items():
         if hasattr(value, "polyline"):
             shown += [("Corners", len(value.polyline) - 1), ("Depth", value.depth)]
+        elif hasattr(value, "segments"):  # an outline with curves
+            shown += [("Corners", len(value.segments)), ("Depth", value.depth)]
         elif hasattr(value, "count_u"):
             shown.append(("ControlPoints", f"{value.count_u} x {value.count_v}"))
         else:

@@ -76,7 +76,7 @@ PRESETS: tuple[Preset, ...] = (
     Preset("Rolled 15°", roll=15),
     Preset("Rolled 45°", roll=45),
     # Sections, first beam then second, width x height in mm.
-    Preset("Square sections", sections=((100, 100), (100, 100))),
+    Preset("Upright sections", sections=((60, 120), (60, 120))),
     Preset("Thick on thin", sections=((100, 200), (60, 100))),
     Preset("Flat on edge", sections=((120, 60), (60, 120))),
     Preset("Deep second beam", sections=((60, 120), (60, 240))),
