@@ -45,9 +45,10 @@ def to_viewer(geometry):
 
 
 def feature_kind(feature):
+    """The name of a processing. A proxy is not asked: it would calculate its parameters, and that can fail."""
     name = type(feature).__name__
-    if name in ("JackRafterCut", "JackRafterCutProxy"):
-        return "JackRafterCut"
+    if name.endswith("Proxy"):
+        return name[: -len("Proxy")]
     return getattr(feature, "PROCESSING_NAME", name)
 
 

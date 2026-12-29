@@ -326,3 +326,21 @@ def test_a_lap_down_to_a_plane_names_its_planes_and_goes_back_to_a_depth():
     assert dict(value[:2] for value in row["values"])["Depth"] == "30"
     back, _ = edited(drawn, "set_step", {"id": lap, "field": "floor", "value": ""})
     assert generate(back).source == with_depth
+
+
+def test_a_lap_down_to_a_turned_plane_is_a_pocket_or_says_why_not():
+    design = template("t_butt")
+    design, _ = edited(design, "add_step", {"kind": "move", "beam": "main_beam"})
+    design["steps"][-1]["fields"].update(name="lap_floor", base="main_beam.outer", distance="40")
+    design, turn = edited(design, "add_step", {"kind": "rotate", "beam": "main_beam"})
+    design["steps"][-1]["fields"].update(name="turned", base="@lap_floor", angle="10", axis="main_beam.axis")
+    design, lap = edited(design, "add_step", {"kind": "lap", "beam": "cross_beam"})
+    design, _ = edited(design, "set_step", {"id": lap, "field": "floor", "value": "@turned"})
+
+    def state(step, field, value):
+        return view(edited(design, "set_step", {"id": step, "field": field, "value": value})[0], stock_fixture("TOPO_T"), lap).state
+
+    assert [row["kind"] for row in state(turn, "angle", "10")["machining"]] == ["Pocket"]
+    assert [row["kind"] for row in state(turn, "angle", "0")["machining"]] == ["Lap"]
+    assert "meets it" in state(turn, "angle", "60")["errors"][lap]
+    assert "parallel" in state(lap, "wall_a", "@turned")["errors"][lap]

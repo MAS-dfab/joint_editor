@@ -31,6 +31,7 @@ from joint_editor.timeline.design import parameter_range
 from joint_editor.timeline.design import side_of
 from joint_editor.timeline.expressions import ANGLE
 from joint_editor.timeline.expressions import ExpressionError
+from joint_editor.timeline.helpers import LAP_DOWN_TO
 from joint_editor.timeline.helpers import ON_CROSSING
 from joint_editor.timeline.helpers import SWEEPING
 from joint_editor.timeline.helpers import SWEPT_CONTOUR
@@ -136,6 +137,7 @@ class _Generator:
         self.points = set()  # (role, "joint_point"|"far_point") used
         self.draws_on_crossing = False  # whether a pocket is drawn on the crossing (the helper)
         self.sweeps = set()  # what is swept about an axis: "outline", "wall" (the helpers)
+        self.laps_down = False  # whether a lap goes down to a plane (the helper)
         self.keeps_rest = False  # whether a cut keeps the rest of its beam (the helper)
         self.faces_rest = False  # whether a double cut keeps the rest of its beam (the helper)
         self.turns_planes = False  # whether a double cut turns its planes (the helper)
@@ -919,6 +921,14 @@ class _Generator:
         w("def _add_feature(self, beam, feature):", 1)
         w("beam.add_features(feature)", 2)
         w("self.features.append(feature)", 2)
+        if self.laps_down:
+            self.imports.add("from compas.geometry import Plane")
+            self.imports.add("from compas.geometry import Point")
+            self.imports.add("from compas.geometry import intersection_plane_plane_plane")
+            self.imports.add("from compas_timber.fabrication import LapProxy")
+            self.imports.add("from compas_timber.fabrication import Pocket")
+            self.imports.add("from compas_timber.geometry import polyhedron_from_box_planes")
+            self.write_text(LAP_DOWN_TO)
         if self.keeps_rest:
             self.imports.add("from compas.geometry import Plane")
             w()
@@ -1383,17 +1393,13 @@ class _Generator:
         self.write(f"self._add_feature({beam}, feature)", level)
 
     def write_lap_down_to(self, values, level):
-        """A lap that is a box of six planes, as compas_timber's lap joints make it. The beam's own sides close its ends."""
-        self.imports.add("from compas_timber.fabrication import LapProxy")
-        self.imports.add("from compas_timber.geometry import polyhedron_from_box_planes")
+        """A lap between planes, as compas_timber's lap joints make it (the helper)."""
+        self.laps_down = True
         role, start = values["beam"], side_of(values["start"])
-        ends = [f"{role}.{side}" for side in closing_sides(self.design["topology"])]
-        planes = [self.plane(ref) for ref in (values["floor"], values["start"], values["wall_a"], values["wall_b"], *ends)]
-        self.write(f"# six planes: its floor, the side it starts at, its two walls, and {role}'s own sides at its ends", level)
-        self.write.call("volume = ", "polyhedron_from_box_planes", planes, level)
         # it is milled from its beam's own outer side, if it starts there, or else from the opposite one
         index = self.index(role, "outer") if start and start[0] == role else f"({self.index(role, 'outer')} + 2) % 4"
-        self.write.call("feature = ", "LapProxy.from_volume_and_beam", ["volume", f"self.{role}", f"ref_side_index={index}"], level)
+        args = [*(self.plane(values[key]) for key in ("floor", "start", "wall_a", "wall_b")), f"self.{role}", index]
+        self.write.call("feature = ", "self._lap_down_to", args, level)
         self.write(f"self._add_feature(self.{role}, feature)", level)
 
     def write_room(self, values, fields, level):

@@ -1,5 +1,26 @@
-"""Methods a generated joint gets as they are, where its steps need them: for the multi-step lap, and for Anja's rotational lap."""
+"""Methods a generated joint gets as they are, where its steps need them: for laps, for the multi-step lap, and for Anja's rotational lap."""
 from __future__ import annotations
+
+#: What a joint with a lap down to a plane gets as a method
+LAP_DOWN_TO = '''
+    def _lap_down_to(self, floor, start, wall_a, wall_b, beam, side_index):
+        \"\"\"The wood of `beam` between `start` and `floor`, and between two walls. The beam's own sides close the ends.\"\"\"
+        if wall_a.normal.cross(wall_b.normal).length > 1e-6:
+            raise ValueError("The two walls of a lap have to be parallel")
+        meets = "The floor of a lap has to stay clear of the side the lap starts from: this one meets it"
+        if abs(floor.normal.dot(start.normal)) < 1e-6:
+            raise ValueError(meets)
+        ends = [Plane.from_frame(beam.front_side(side_index)), Plane.from_frame(beam.back_side(side_index))]
+        corners = [intersection_plane_plane_plane(floor, wall, end) for wall in (wall_a, wall_b) for end in ends]
+        heights = [start.normal.dot(Point(*corner) - start.point) for corner in corners]
+        if min(heights) * max(heights) < 1e-6:
+            raise ValueError(meets)
+        volume = polyhedron_from_box_planes(floor, start, wall_a, wall_b, *ends)
+        if floor.normal.cross(beam.ref_sides[side_index].normal).length < 1e-6:
+            return LapProxy.from_volume_and_beam(volume, beam, ref_side_index=side_index)
+        # a Lap can't have a floor that is tilted against the beam's side: a Pocket can
+        return Pocket.from_volume_and_element(volume, beam, ref_side_index=side_index)
+'''
 
 #: What a joint with a pocket drawn on the crossing gets as a method
 ON_CROSSING = '''
