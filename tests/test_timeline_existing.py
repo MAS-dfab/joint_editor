@@ -341,16 +341,21 @@ def test_each_of_three_beams_in_a_corner_can_have_a_cut_a_lap_and_a_tenon():
         assert [offered[kind] for kind in ("cut", "lap", "tenon")] == ["", "", ""], beam
 
 
+def _leaning():
+    beams = (BeamSpec(Line(Point(350, 600, 0), Point(0, 0, 0)), 60, 100), BeamSpec(Line(Point(-600, 0, 0), Point(600, 0, 0)), 60, 100))
+    return Fixture(beams=beams)
+
+
 @pytest.mark.parametrize(
     ("first", "second", "named", "size", "sized"),
     [
         ("single_tenon", "mortise", "tenon", "depth", "height"),
         ("single_dovetail", "dovetail_mortise", "fits", "depth", "height"),
+        ("single_step", "notch", "fits", "depth", "depth"),
     ],
 )
 def test_what_fits_another_follows_it_has_values_of_its_own_or_is_on_its_own(first, second, named, size, sized):
-    beams = (BeamSpec(Line(Point(350, 600, 0), Point(0, 0, 0)), 60, 100), BeamSpec(Line(Point(-600, 0, 0), Point(600, 0, 0)), 60, 100))
-    fixture = Fixture(beams=beams)
+    fixture = _leaning()
 
     def made(design):
         preview = _Scene(design, fixture).preview
@@ -380,6 +385,38 @@ def test_what_fits_another_follows_it_has_values_of_its_own_or_is_on_its_own(fir
     moved, _ = edited(design, "set_step", {"id": two, "field": "along", "value": "40"})
     assert made(moved)[0] != as_the_first[0]
     assert made(moved)[1] == pytest.approx(as_the_first[1])
+
+
+@pytest.mark.parametrize(("pair", "first", "second"), [("dovetail", "single_dovetail", "dovetail_mortise"), ("step_joint", "single_step", "notch")])
+def test_two_cards_make_what_the_pair_on_one_card_does(pair, first, second):
+    def made(*steps):
+        design = template("scratch:T")
+        for kind, beam in steps:
+            design, _ = edited(design, "add_step", {"kind": kind, "beam": beam})
+        preview = _Scene(design, _leaning()).preview
+        assert not preview.errors
+        return [beam.geometry.volume for beam in preview.beams], [beam.features[0].params.as_dict() for beam in preview.beams]
+
+    volumes, values = made((pair, "main_beam"))
+    apart, their_values = made((first, "main_beam"), (second, "cross_beam"))
+    assert apart == pytest.approx(volumes)
+    assert their_values == values
+
+
+def test_a_notch_with_a_plane_and_height_of_its_own_needs_no_beam_that_leans():
+    fixture = stock_fixture("TOPO_T")
+    design, notch = edited(template("scratch:T"), "add_step", {"kind": "notch", "beam": "cross_beam"})
+    assert "leans along" in _Scene(design, fixture).preview.errors[notch]
+    design, _ = edited(design, "remove_step", {"id": notch})
+    design, plane = edited(design, "add_step", {"kind": "rotate"})
+    name = next(step for step in design["steps"] if step["id"] == plane)["fields"]["name"]
+    design, notch = edited(design, "add_step", {"kind": "notch", "beam": "cross_beam"})
+    turned = [(plane, "base", "cross_beam.ref"), (plane, "angle", "30"), (plane, "axis", "world.z")]
+    for step, field, value in (*turned, (notch, "plane", f"@{name}"), (notch, "strut_height", "80")):
+        design, _ = edited(design, "set_step", {"id": step, "field": field, "value": value})
+    preview = _Scene(design, fixture).preview
+    assert not preview.errors
+    assert preview.beams[1].geometry.volume < preview.beams[1].blank.volume
 
 
 def test_a_mortise_on_its_own_needs_its_sizes():

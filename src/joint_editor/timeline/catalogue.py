@@ -179,6 +179,14 @@ _DOVETAIL = (
     Field("side", "Slides in from side", "side", "front", section="More"),
 )
 
+_STEP_SHAPES = (("step", "The front (step)"), ("heel", "The back (heel)"), ("tapered", "The back, tapered"), ("double", "Both"))
+_STEP = (
+    Field("shape", "Pushes at", "choice", "step", section="Size", options=_STEP_SHAPES),
+    Field("depth", "Depth", "expression", section="Size", unit="mm", help="How deep the notch is"),
+    Field("heel_depth", "Heel depth", "expression", section="More", unit="mm", help="Only where it pushes at both: how deep the heel is"),
+    Field("tenon", "Small tenon", "expression", "0", section="More", unit="mm", help="How far a small tenon stands out, against slipping sideways; 0 for none"),
+)
+
 
 STEP_KINDS = {
     # ---- Geometry -------------------------------------------------------------------------
@@ -548,25 +556,43 @@ STEP_KINDS = {
             *_DOVETAIL,
         ],
     },
+    "single_step": {
+        "label": "Step",
+        "category": "processing",
+        "help": "A step on the end of a beam that meets the other at a slant. The beam it pushes against needs a notch.",
+        "fields": [
+            Field("beam", "Apply on", "role", section="Apply on"),
+            Field("plane", "Against", "plane", section="Where", help="What it pushes against: usually the other beam's side"),
+            *_STEP,
+        ],
+    },
+    "notch": {
+        "label": "Notch",
+        "category": "processing",
+        "help": "The place for a step, in the beam it pushes against: where the step is, and as deep. Or on its own.",
+        "fields": [
+            Field("beam", "Apply on", "role", section="Apply on"),
+            Field("fits", "Fits", "tenon", "", section="Fits", help="The step it is for: its place and sizes come from there", found=True),
+            *_placed("along"),
+            Field("plane", "Leans along", "plane", "", section="Place", help="The underside of what leans on it. Empty: the other beam's", found=True),
+            Field("strut_height", "Its height", "expression", "", section="Place", unit="mm", help="Of what leans on it, square to it. Empty: the other beam's", found=True),
+            Field("shape", "Pushes at", "choice", "", section="Size", options=_STEP_SHAPES, found=True),
+            Field("depth", "Depth", "expression", "", section="Size", unit="mm", help="How deep the notch is", found=True),
+            Field("heel_depth", "Heel depth", "expression", "", section="Size", unit="mm", help="Only where it pushes at both: how deep the heel is", found=True),
+            Field("tenon", "Small mortise", "expression", "", section="Size", unit="mm", help="How deep the place for the step's small tenon is; 0 for none", found=True),
+        ],
+    },
+    # Both on one card, as joints from before they were apart have it
     "step_joint": {
         "label": "Step & notch",
         "parts": ("Step", "Notch"),
         "category": "processing",
+        "hidden": True,
         "help": "A step on the end of a beam that meets the other at a slant, and the notch it pushes against in the other beam.",
         "fields": [
             Field("beam", "Step on", "role", section="Apply on"),
             Field("into", "Notch in", "role", section="Apply on"),
-            Field(
-                "shape",
-                "Pushes at",
-                "choice",
-                "step",
-                section="Size",
-                options=(("step", "The front (step)"), ("heel", "The back (heel)"), ("tapered", "The back, tapered"), ("double", "Both")),
-            ),
-            Field("depth", "Depth", "expression", section="Size", unit="mm", help="How deep the notch is"),
-            Field("heel_depth", "Heel depth", "expression", section="More", unit="mm", help="Only where it pushes at both: how deep the heel is"),
-            Field("tenon", "Small tenon", "expression", "0", section="More", unit="mm", help="How far a small tenon stands out, against slipping sideways; 0 for none"),
+            *_STEP,
         ],
     },
     "birdsmouth": {
@@ -720,6 +746,7 @@ LENGTHENING_KINDS = (
     "tenon",
     "single_dovetail",
     "dovetail",
+    "single_step",
     "step_joint",
     "ridge_lap",
 )
@@ -734,12 +761,13 @@ END_KINDS = (
     "tenon",
     "single_dovetail",
     "dovetail",
+    "single_step",
     "step_joint",
     "ridge_lap",
     "scarf",
 )
 #: Processings that fit another one, or are on their own: kind -> (the field that names the other, the kind that is)
-FITS = {"mortise": ("tenon", "single_tenon"), "dovetail_mortise": ("fits", "single_dovetail")}
+FITS = {"mortise": ("tenon", "single_tenon"), "dovetail_mortise": ("fits", "single_dovetail"), "notch": ("fits", "single_step")}
 #: What a field of theirs is called in the other one, where that differs
 THERE = {"mortise.depth": "height", "dovetail_mortise.depth": "height"}
 #: Processings that can go down to a plane made before, on one side of it: kind -> the field that names the plane
@@ -763,6 +791,12 @@ NAMES = {
     "dovetail_mortise.radius": "shape_radius",
     "dovetail.offset": "start_y",
     "dovetail.radius": "shape_radius",
+    "single_step.shape": "step_shape",
+    "single_step.depth": "step_depth",
+    "single_step.tenon": "tenon_height",
+    "notch.shape": "step_shape",
+    "notch.depth": "step_depth",
+    "notch.tenon": "mortise_height",
     "step_joint.shape": "step_shape",
     "step_joint.depth": "step_depth",
     "step_joint.tenon": "tenon_height",

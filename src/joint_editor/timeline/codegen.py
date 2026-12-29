@@ -895,10 +895,10 @@ class _Generator:
         w(f"{beam}.add_blank_extension(max(start, 0.0), max(end, 0.0), self.guid)", level)
 
     def lengthen_into(self, plane, beam, by, level):
-        """Wood for what stands out past `plane` (code) by the expression `by`."""
+        """Wood for what stands out past `plane` (code) by `by` (code)."""
         w = self.write
         w(f"plane = {plane}", level)
-        w(f"plane.point = plane.point - plane.normal * {_wrap(self.expression(by))}", level)
+        w(f"plane.point = plane.point - plane.normal * {_wrap(by)}", level)
         self.write_lengthening(beam, "plane", level)
 
     def write_extend(self, values, fields, level):
@@ -1138,7 +1138,7 @@ class _Generator:
         self.write(f"self._add_feature({beam}, feature)", level)
 
     def lengthen_double_cut(self, values, fields, level):
-        self.lengthen_into(self.plane(values["plane_a"]), f"self.{values['beam']}", fields["reach"], level)
+        self.lengthen_into(self.plane(values["plane_a"]), f"self.{values['beam']}", self.expression(fields["reach"]), level)
 
     def write_slot(self, values, fields, level):
         self.imports.add("from compas_timber.fabrication import Slot")
@@ -1284,14 +1284,9 @@ class _Generator:
         self.write(f"self._add_feature({into}, mortise)", level)
 
     def lengthen_tenon(self, values, fields, level):
-        self.lengthen_into(self.plane(values["plane"]), f"self.{values['beam']}", fields["height"], level)
+        self.lengthen_into(self.plane(values["plane"]), f"self.{values['beam']}", self.expression(fields["height"]), level)
 
-    lengthen_single_tenon = lengthen_tenon
-
-    def lengthen_dovetail(self, values, fields, level):
-        self.lengthen_into(self.plane(values["plane"]), f"self.{values['beam']}", fields["height"], level)
-
-    lengthen_single_dovetail = lengthen_dovetail
+    lengthen_single_tenon = lengthen_dovetail = lengthen_single_dovetail = lengthen_tenon
 
     def write_dovetail(self, values, fields, level):
         """A dovetail and its mortise, from before they were apart."""
@@ -1333,18 +1328,18 @@ class _Generator:
     def lengthen_step_joint(self, values, fields, level):
         self.write_lengthening(f"self.{values['beam']}", self.plane(f"{values['into']}.opp"), level)
 
-    def write_step_joint(self, values, fields, level):
-        self.imports.add("from compas_timber.connections.utilities import beam_ref_side_incidence_with_vector")
-        self.imports.add("from compas_timber.fabrication import StepJoint")
-        self.imports.add("from compas_timber.fabrication import StepJointNotch")
-        w = self.write
-        beam, into = f"self.{values['beam']}", f"self.{values['into']}"
-        shape = values.get("shape", "step")
+    def step_depths(self, shape, fields):
+        """What a step or notch is made with, as it pushes at the front, the back, or both."""
         depth = self.expression(fields["depth"])
         step = "0.0" if shape in ("heel", "tapered") else depth
         heel = {"step": "0.0", "double": self.expression(fields["heel_depth"])}.get(shape, depth)
-        depths = [f"step_depth={step}", f"heel_depth={heel}"] + (["tapered_heel=True"] if shape == "tapered" else [])
-        w(f"face = {self.frame(values['into'], 'ref')}", level)
+        return [f"step_depth={step}", f"heel_depth={heel}"] + (["tapered_heel=True"] if shape == "tapered" else [])
+
+    def write_leaning(self, beam, into, face, level):
+        """``side_index``, the side of `beam` that leans over `into`'s side `face` (code), and its ``width`` and ``height``."""
+        self.imports.add("from compas_timber.connections.utilities import beam_ref_side_incidence_with_vector")
+        w = self.write
+        w(f"face = {face}", level)
         w(f"slant = abs({into}.centerline.direction.dot({beam}.centerline.direction))", level)
         w(f"if slant < 0.01 or abs({into}.centerline.direction.cross({beam}.centerline.direction).unitized().dot(face.normal)) > 0.01:", level)
         w('raise ValueError("A step needs a beam that leans along the other one: try it on beams at 60° or 45°")', level + 1)
@@ -1352,6 +1347,15 @@ class _Generator:
         w(f"incidence = beam_ref_side_incidence_with_vector({beam}, face.normal, ignore_ends=True)", level)
         w("side_index = max(incidence, key=incidence.get)", level)
         w(f"width, height = {beam}.get_dimensions_relative_to_side(side_index)", level)
+
+    def write_step_joint(self, values, fields, level):
+        """A step and its notch, from before they were apart."""
+        self.imports.add("from compas_timber.fabrication import StepJoint")
+        self.imports.add("from compas_timber.fabrication import StepJointNotch")
+        w = self.write
+        beam, into = f"self.{values['beam']}", f"self.{values['into']}"
+        depths = self.step_depths(values.get("shape", "step"), fields)
+        self.write_leaning(beam, into, self.frame(values["into"], "ref"), level)
         w.call("step = ", "StepJoint.from_plane_and_beam", ["face", beam, *depths, "ref_side_index=side_index"], level)
         args = [
             f"{beam}.ref_sides[side_index]",
@@ -1367,6 +1371,70 @@ class _Generator:
             w(f"step.add_tenon(width / 4, {self.expression(tenon)})", level)
             w(f"notch.add_mortise(width / 4, {self.expression(tenon)})", level)
         w(f"self._add_feature({beam}, step)", level)
+        w(f"self._add_feature({into}, notch)", level)
+
+    def lengthen_single_step(self, values, fields, level):
+        """Wood for the deepest part of the step."""
+        deep = [fields["depth"], *([fields["heel_depth"]] if values["shape"] == "double" else []), *([fields["tenon"]] if _not_zero(fields["tenon"]) else [])]
+        deep = [self.expression(one) for one in deep]
+        by = deep[0] if len(deep) == 1 else f"max({', '.join(deep)})"
+        self.lengthen_into(self.plane(values["plane"]), f"self.{values['beam']}", by, level)
+
+    def write_single_step(self, values, fields, level):
+        self.imports.add("from compas_timber.connections.utilities import beam_ref_side_incidence_with_vector")
+        self.imports.add("from compas_timber.fabrication import StepJoint")
+        w = self.write
+        name, beam = self.tenon_name(next(step for step, _ in self.checked.steps if step["fields"] is values)), f"self.{values['beam']}"
+        w(f"face = {self.plane(values['plane'])}", level)
+        w("# the side of the beam that leans over it", level)
+        w(f"incidence = beam_ref_side_incidence_with_vector({beam}, face.normal, ignore_ends=True)", level)
+        w("side_index = max(incidence, key=incidence.get)", level)
+        w(f"side = {beam}.ref_sides[side_index]", level)
+        w("if abs(side.normal.dot(face.normal)) < 0.01 or abs(side.yaxis.dot(face.normal)) > 0.01:", level)
+        w('raise ValueError("A step needs a beam that leans along the other one: try it on beams at 60° or 45°")', level + 1)
+        args = ["face", beam, *self.step_depths(values["shape"], fields), "ref_side_index=side_index"]
+        w.call(f"{name} = ", "StepJoint.from_plane_and_beam", args, level)
+        if _not_zero(fields["tenon"]):
+            w(f"{name}.add_tenon({beam}.get_dimensions_relative_to_side(side_index)[0] / 4, {self.expression(fields['tenon'])})", level)
+        w(f"self._add_feature({beam}, {name})", level)
+
+    def write_notch(self, values, fields, level):
+        """Where the step is, from the side of the beam it comes in at; or on its own, for what leans on that side."""
+        self.imports.add("from compas_timber.fabrication import StepJointNotch")
+        w = self.write
+        side, step, its = values.get("side") or "ref", None, ({}, {})
+        into, index = f"self.{values['beam']}", self.index(values["beam"], side)
+        other = relative(side)[1] or self.design["beams"][self.roles.index(values["beam"])]["faces"]
+        if values.get("fits"):
+            step, other, index, level = self.write_what_it_fits(values["fits"], values, level)
+            its = next((one["fields"], expressions) for one, expressions in self.checked.steps if one["id"] == values["fits"])
+        sizes = {key: its[1].get(key) if fields.get(key) is None else fields[key] for key in ("depth", "heel_depth", "tenon")}
+        beam, height, width = f"self.{other}", "height", "width"
+        if step and not values.get("side"):
+            w(f"width, height = {beam}.get_dimensions_relative_to_side({step}.ref_side_index)", level)
+            plane = f"{beam}.ref_sides[{step}.ref_side_index]"
+        elif values.get("plane") and fields.get("strut_height"):  # nothing of the other beam
+            plane, width = "", f"{into}.width"
+        else:
+            self.write_leaning(beam, into, self.frame(values["beam"], side), level)
+            plane = f"{beam}.ref_sides[side_index]"
+        if values.get("plane"):
+            w(f"plane = {self.plane(values['plane'])}", level)
+            w(f"if plane.normal.dot({into}.ref_sides[{index}].normal) > 0:  # it is the underside of what leans", level)
+            w("plane = Plane(plane.point, -plane.normal)", level + 1)
+            self.imports.add("from compas.geometry import Plane")
+            plane = "plane"
+        if fields.get("strut_height"):
+            height = self.expression(fields["strut_height"])
+        if _not_zero(fields.get("along")):
+            if plane != "plane":
+                w(f"plane = {plane}", level)
+            w(f"plane.point = plane.point + {into}.ref_sides[{index}].xaxis * {_wrap(self.expression(fields['along']))}", level)
+            plane = "plane"
+        depths = self.step_depths(values.get("shape") or its[0].get("shape"), sizes)
+        w.call("notch = ", "StepJointNotch.from_plane_and_beam", [plane, into, *depths, f"strut_height={height}", f"ref_side_index={index}"], level)
+        if _not_zero(sizes["tenon"]):
+            w(f"notch.add_mortise({width} / 4, {self.expression(sizes['tenon'])})", level)
         w(f"self._add_feature({into}, notch)", level)
 
     def write_birdsmouth(self, values, fields, level):

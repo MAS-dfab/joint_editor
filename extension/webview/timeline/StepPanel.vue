@@ -102,7 +102,7 @@
             </div>
 
             <div v-else-if="REFERENCE_TYPES.includes(field.type)" class="jd-field">
-              <span :title="field.help">{{ asked(field) }}<button v-if="lap && field.found && value(field)" type="button" class="jd-slash" title="The plane the lap finds itself" @click="set(field.key, '')">its own</button><button v-if="field.instead_of.length && value(field)" type="button" class="jd-slash" title="Give it a depth instead" @click="set(field.key, '')">use a depth</button></span>
+              <span :title="field.help">{{ asked(field) }}<button v-if="lap && field.found && value(field)" type="button" class="jd-slash" title="The plane the lap finds itself" @click="set(field.key, '')">its own</button><button v-if="fits && value(field)" type="button" class="jd-slash" @click="set(field.key, '')">as {{ fits.with || "the other beam" }}</button><button v-if="field.instead_of.length && value(field)" type="button" class="jd-slash" title="Give it a depth instead" @click="set(field.key, '')">use a depth</button></span>
               <ReferencePicker :model-value="String(value(field) || planeFound(field))" :step-id="step.id" :field="field.key" :help="field.help" :type="field.type" :optional="field.instead_of.length > 0 || field.found" @pick="set(field.key, $event)" />
             </div>
 
@@ -260,9 +260,10 @@ const FOLDED: Record<string, string> = { More: "more", "Six planes": "change", "
 /** The selected lap or pocket, if it goes down to a plane: its panel is in plain words. */
 const lap = computed(() => (step.value ? state.value?.lap : null));
 
-/** The plane a lap finds itself, where none is chosen for the field. */
+/** The plane a lap or notch finds itself, where none is chosen for the field. */
 function planeFound(field: FieldSpec): string {
   const [what, place] = ({ start: ["top", 0], wall_a: ["walls", 0], wall_b: ["walls", 1] } as Record<string, [string, number]>)[field.key] ?? ["", 0];
+  if (fits.value) return fits.value.values[field.key] ?? "";
   return (lap.value && state.value?.box.find((row) => row.what === what)?.planes[place]?.[0]) || "";
 }
 

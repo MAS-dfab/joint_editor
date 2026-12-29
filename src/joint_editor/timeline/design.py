@@ -233,6 +233,8 @@ def _values_between(kind, design, steps, a, b):
         "mortise": {"beam": b, "side": "ref", "length": f"{a}.side_depth / 2", "width": f"{a}.side_width / 3", "depth": f"{b}.side_depth / 2", "shape": "round"},
         "dovetail": {"beam": a, "into": b, "plane": f"{b}.ref", "length": f"{a}.width", "width": f"{a}.width / 3", "height": f"{b}.side_depth / 3"},
         "dovetail_mortise": {"beam": b, "side": "ref", "length": f"{a}.width", "width": f"{a}.width / 3", "depth": f"{b}.side_depth / 3", "cone_angle": "10", "flank_angle": "15", "radius": "10"},
+        "single_step": {"beam": a, "plane": f"{b}.ref", "depth": f"{b}.side_depth / 4", "heel_depth": f"{b}.side_depth / 4"},
+        "notch": {"beam": b, "side": "ref", "shape": "step", "depth": f"{b}.side_depth / 4", "heel_depth": f"{b}.side_depth / 4", "tenon": "0"},
         "step_joint": {"beam": a, "into": b, "depth": f"{b}.side_depth / 4", "heel_depth": f"{b}.side_depth / 4"},
         "birdsmouth": {"beam": b, "depth": f"{b}.side_depth / 3", "lean_a": f"90 - {point}", "lean_b": f"90 - {point}"},
         "ridge_lap": {"beam": a, "into": b},
@@ -284,7 +286,10 @@ def fitting(design, step, other: str) -> dict:
         return {named: other, **{field.key: "" for field in fields}}
     before = what_it_fits(step, design["steps"])
     there = before["fields"] if before else {}
-    usual = new_step(step["kind"], {**design, "steps": []}, 0, step["fields"]["beam"])["fields"]
+    beam = step["fields"]["beam"]
+    usual = new_step(step["kind"], {**design, "steps": []}, 0, beam)["fields"]
+    if before:
+        usual["side"] = seen_from(design, beam, "ref", there["beam"])
     sizes = {}
     for field in fields:
         its = there.get(THERE.get(f"{step['kind']}.{field.key}", field.key), "") if field.section == "Size" else ""
@@ -681,7 +686,7 @@ def _check_kind(kind, values):
         for key, label in walls:
             if runs_along(values.get(key), values["beam"]):
                 raise ExpressionError(f"The lap's edge has to cross {values['beam']}, and its own side runs along it: choose a side of the other beam for {label}")
-    if kind == "step_joint" and values.get("shape") == "double" and str(values.get("tenon", "0")).strip() != "0":
+    if kind in ("step_joint", "single_step", "notch") and values.get("shape") == "double" and str(values.get("tenon") or "0").strip() != "0":
         raise ExpressionError("A small tenon goes with one step or one heel, not with both")
 
 

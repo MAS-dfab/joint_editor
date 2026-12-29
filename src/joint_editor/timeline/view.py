@@ -557,22 +557,32 @@ class _Scene:
             return None
         kind, fields, fitted = step["kind"], step["fields"], what_it_fits(step, self.design["steps"])
         _, made = next(iter(self.preview.features.get(selected, [])), (None, None))
+        spec = self.design["beams"][self.design["roles"].index(fields["beam"])]
+        other = fitted["fields"]["beam"] if fitted else relative(fields["side"])[1] or spec["faces"]
+        here, there = (self.preview.step_values.get(one and one["id"], {}) for one in (step, fitted))
         values = {}
         for one in own_fields(kind):
+            theirs = THERE.get(f"{kind}.{one.key}", one.key)
             if one.type == "choice":
-                value = fields[one.key] or (fitted or step)["fields"].get(THERE.get(f"{kind}.{one.key}", one.key), "")
+                value = fields[one.key] or (fitted or step)["fields"].get(theirs, "")
             elif one.type == "side":
-                beam = fields["beam"]
-                spec = self.design["beams"][self.design["roles"].index(beam)]
-                faces = fitted["fields"]["beam"] if fitted else spec["faces"]
-                side = None if made is None else self._side_at(beam, made.ref_side_index, faces)
-                value = seen_from(self.design, beam, side, faces) if side else ""
-            elif one.section == "Place":
-                value = self.preview.step_values.get(selected, {}).get(one.key, 0)
+                side = None if made is None else self._side_at(fields["beam"], made.ref_side_index, other)
+                value = seen_from(self.design, fields["beam"], side, other) if side else ""
+            elif one.type == "plane":  # what leans on it
+                value = fields[one.key] or self._leaning(other, fields["beam"], made)
             else:
-                value = getattr(made, name_of(kind, one.key), "")
+                value = here.get(one.key, there.get(theirs, getattr(made, name_of(kind, one.key), 0)))
             values[one.key] = _formatted(value)
         return {"with": fitted["label"] if fitted else "", "values": values}
+
+    def _leaning(self, role: str, over: str, notch: Any) -> str:
+        """The side of the beam `role` that leans over the side of `over` that `notch` is in."""
+        if notch is None:
+            return ""
+        normal = getattr(self.joint, over).ref_sides[notch.ref_side_index].normal
+        incidence = beam_ref_side_incidence_with_vector(getattr(self.joint, role), normal, ignore_ends=True)
+        side = self._side_at(role, max(incidence, key=incidence.get), over)
+        return f"{role}.{seen_from(self.design, role, side, over)}" if side else ""
 
     def _own_or_theirs(self, selected: str | None) -> list[dict]:
         """The place and sizes of the selected mortise or notch, where it fits something, and which are its own."""
@@ -583,13 +593,13 @@ class _Scene:
         rows, moved = [], False
         for one in own_fields(step["kind"]):
             value, own = fits["values"][one.key], bool(step["fields"][one.key])
-            if one.section == "Place" and not own:
+            if (one.section == "Place" and not own) or (one.key == "heel_depth" and fits["values"]["shape"] != "double"):
                 continue
             moved = moved or one.section == "Place"
-            side = f"{step['fields']['beam']}.{value}"
-            text = self._ref_words(side) if one.type == "side" else dict(one.options).get(value, value)
+            ref = {"side": f"{step['fields']['beam']}.{value}", "plane": value}.get(one.type, "")
+            text = self._ref_words(ref) if ref else dict(one.options).get(value, value)
             text = f"{text}{one.unit}" if one.unit == "°" else f"{text} {one.unit}".strip()
-            rows.append({"what": one.label.lower(), "planes": [["", text]], "note": "its own" if own else ""})
+            rows.append({"what": one.label.lower(), "planes": [[ref, text]], "note": "its own" if own else ""})
         place = {"what": "place", "planes": [["", f"where {fits['with']} comes in"]], "note": ""}
         return rows if moved else [place, *rows]
 

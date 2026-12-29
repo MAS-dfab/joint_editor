@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     from joint_editor.fixture import Fixture
 
 #: These say themselves which beams they need
-_SAY_IT_THEMSELVES = (*FITS, "step_joint", "ridge_lap")
+_SAY_IT_THEMSELVES = (*FITS, "single_step", "step_joint", "ridge_lap")
 _WHY = {
     "drilling": "ends where the beams meet, so there is nothing to drill through there yet: lengthen it first",
     "dovetail": "can't have one here: compas_timber can't work out its mortise on these beams. Try it on beams at 90° or 60°",
