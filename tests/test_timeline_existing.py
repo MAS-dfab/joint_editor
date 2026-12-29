@@ -11,6 +11,8 @@ from compas_timber import connections
 from compas_timber.elements import Beam
 from compas_timber.model import TimberModel
 
+from joint_editor.fixture import BeamSpec
+from joint_editor.fixture import Fixture
 from joint_editor.fixture_file import own_fixtures
 from joint_editor.fixture_file import read_timeline
 from joint_editor.loop import diagnostics_from_result
@@ -308,6 +310,25 @@ def test_the_free_surface_is_in_no_menu_but_a_joint_that_has_it_still_shows_it()
     vocabulary = view(template("scratch:T"), stock_fixture("TOPO_T"), None).state["vocabulary"]
     assert "surface" not in vocabulary["order"]["stepKinds"]
     assert vocabulary["stepKinds"]["surface"]["label"] == "Free surface"
+
+
+def test_a_plane_card_is_called_as_its_step_calls_it_where_sides_of_several_beams_lie_in_one_plane():
+    design = template("scratch:T") | {"topology": "Y", "roles": ["post", "frame_a", "frame_b"]}
+    design["beams"] = [{"faces": "frame_a"}, {"faces": "frame_b"}, {"faces": "post"}]
+    for beam, plane in (("frame_a", "post.opp"), ("frame_b", "frame_a.ref"), ("post", "frame_b.ref")):
+        step = new_step("cut", design)
+        step["fields"].update(beam=beam, plane=plane)
+        design["steps"].append(step)
+    corner = Point(0, 0, 0)
+    beams = tuple(BeamSpec(Line(corner, Point(*end)), 80, 80) for end in ((0, 0, 600), (0, 600, 0), (600, 0, 0)))
+
+    planes = view(design, Fixture(beams=beams), None).state["planes"]
+
+    assert [(card["beam"], card["label"]) for card in planes] == [
+        ("post", "opp side"),
+        ("frame_a", "ref side"),
+        ("frame_b", "ref side"),
+    ]
 
 
 def test_a_lap_down_to_a_plane_names_its_planes_and_goes_back_to_a_depth():

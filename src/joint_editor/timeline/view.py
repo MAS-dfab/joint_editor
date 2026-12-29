@@ -336,7 +336,7 @@ class _Scene:
             if step["id"] in preview.planes
         ]
         paired = {step["id"] for step in self.design["steps"] if STEP_KINDS[step["kind"]].get("parts")}
-        steps = [step["id"] for step in self.design["steps"] if not _is_box(step)]
+        steps = {step["id"]: step for step in self.design["steps"] if not _is_box(step)}
         for owner in steps if cards else ("base", *steps):
             for index, (beam, feature) in enumerate(preview.features.get(owner, ())):
                 _, given = preview.made_from.get(id(feature), (None, ()))
@@ -350,7 +350,7 @@ class _Scene:
                 name = next((name for others, name in seen if _same_planes(planes, others)), None)
                 if name is None:
                     count = {1: "plane", 2: "two planes", 6: "six planes"}.get(len(planes), f"{len(planes)} planes")
-                    role, label = self._planes_name(planes, beam)
+                    role, label = self._planes_name(planes, beam, steps.get(owner))
                     # one or two are named
                     name = " ".join(filter(None, (role, label))) if len(planes) <= 2 else count  # noqa: PLR2004
                     card = {"id": f"planes:{owner}:{index}", "before": place, "title": count, "label": label}
@@ -400,13 +400,22 @@ class _Scene:
             cards.append(card)
         return cards, uses
 
-    def _planes_name(self, planes: list[Plane], beam: Any) -> tuple[str | None, str]:
+    def _planes_name(self, planes: list[Plane], beam: Any, step: dict | None) -> tuple[str | None, str]:
         """The beam they lie on, if they do, and what to call them."""
         if len(planes) > 2:  # noqa: PLR2004 - a volume
             return None, "around the crossing" if len(planes) == 6 else ""  # noqa: PLR2004
-        named = [self._plane_name(plane, beam) for plane in planes]
+        named = [self._name_in(step, plane) or self._plane_name(plane, beam) for plane in planes]
         role = named[0][0] if len({role for role, _ in named}) == 1 else None
         return role, " and ".join(label if role else " ".join(filter(None, (on, label))) for on, label in named)
+
+    def _name_in(self, step: dict | None, plane: Plane) -> tuple[str, str] | None:
+        """The side `step` itself names, if `plane` is that one: sides of several beams can lie in one plane."""
+        for ref in step["fields"].values() if step else ():
+            named = side_of(ref) if isinstance(ref, str) else None
+            found = self._resolve(ref) if named else None
+            if isinstance(found, Plane) and _same_plane(plane, found):
+                return named[0], _side_words(named[1])
+        return None
 
     def _plane_name(self, plane: Plane, beam: Any) -> tuple[str | None, str]:
         """The beam a plane lies on, if on one, and its name: compas_timber's own, or the side of a beam it is."""
