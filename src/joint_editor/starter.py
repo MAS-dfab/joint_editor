@@ -128,7 +128,8 @@ def scaffold_like(
 ) -> tuple[Path, Path]:
     """Write a copy of the timeline joint `like` as `module_path`: its steps, its numbers and its Fixtures.
 
-    What makes a joint that was only being looked at one's own. Raises as `scaffold_timeline`.
+    What makes a joint that was only being looked at one's own; a lap joint opens into its steps
+    (`templates.opened`). Raises as `scaffold_timeline`.
     """
     stem = _importable_stem(module_path)
     fixture_path = fixture_path_for(module_path, fixture_suffix)
@@ -140,7 +141,7 @@ def scaffold_like(
     if design is None:
         message = f"{like.name} has no timeline to copy"
         raise ValueError(message)
-    paths = _written(module_path, fixture_path, design, stem)
+    paths = _written(module_path, fixture_path, templates.opened(design), stem)
     for named in own_fixtures(source):
         if named.name not in {one.name for one in own_fixtures(fixture_path)}:
             add_fixture(fixture_path, named.name, named.fixture.beams)

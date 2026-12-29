@@ -9,10 +9,14 @@ from compas.geometry import Line
 from compas.geometry import Point
 
 from joint_editor.fixture import BeamSpec
+from joint_editor.timeline.design import base_of
 from joint_editor.timeline.design import default_design
+from joint_editor.timeline.design import lap_down_to
 from joint_editor.timeline.design import new_parameter
 from joint_editor.timeline.design import new_step
+from joint_editor.timeline.design import rename_role
 from joint_editor.timeline.library import LIBRARY
+from joint_editor.timeline.library import setting
 
 
 def _design(name, description, topology):
@@ -266,6 +270,57 @@ def existing(joint: str) -> dict:
     design = _design(f"My{joint}", base.help, base.topology)
     design["base"] = {"joint": joint, "values": {}}
     return design
+
+
+def lap(joint, cut_plane_bias=None, flip_lap_side=False):
+    """compas_timber's `LLapJoint`, `TLapJoint` or `XLapJoint` as steps, its processings in the order it makes them.
+
+    Both laps go down to one plane, `lap_floor`. `flip_lap_side` cuts each from its own outer side, not the other's.
+    """
+    base, bias = LIBRARY[joint], setting(joint, "cut_plane_bias")
+    design = _design(f"My{joint}", base.help, base.topology)
+    _parameter(design, bias.name, str(bias.default if cut_plane_bias is None else cut_plane_bias), bias.help, bias.kind).update(min=str(bias.low), max=str(bias.high))
+    ending = {"L": ("main_beam", "cross_beam"), "T": ("main_beam",), "X": ()}[base.topology]
+    far_side = {"main_beam": "cross_beam.opp", "cross_beam": "main_beam.opp"}
+
+    def in_words(role):
+        return role.replace("_", " ")
+
+    def lap_in(role):
+        _step(design, "lap", f"Lap in {in_words(role)}", beam=role, **lap_down_to(design, role, "@lap_floor", f"{role}.outer" if flip_lap_side else None))
+
+    def cut(role):
+        _step(design, "cut", f"Cut {in_words(role)}", beam=role, plane=far_side[role])
+
+    for role in ending:
+        _step(design, "extend", f"Extend {in_words(role)}", beam=role, plane=far_side[role])
+    _step(design, "distance", "Overlap", name="overlap", start="main_beam.outer", end="cross_beam.outer")
+    _step(design, "move", "Lap floor", name="lap_floor", base="main_beam.outer", distance=f"overlap * {bias.name}")
+    if base.topology == "T":
+        lap_in("cross_beam")
+        lap_in("main_beam")
+        cut("main_beam")
+        return design
+    for role in design["roles"]:
+        if role in ending:
+            cut(role)
+        lap_in(role)
+    return design
+
+
+#: compas_timber's joints that open into steps of their own: name -> the function making them, from the joint's settings
+OPENED = dict.fromkeys(("LLapJoint", "TLapJoint", "XLapJoint"), lap)
+
+
+def opened(design: dict) -> dict:
+    """What one's own joint starts as, from an existing one: its steps, to change; or the joint itself, to add to."""
+    base = base_of(design)
+    if base is None or base.joint not in OPENED or design["steps"]:
+        return design
+    made = OPENED[base.joint](base.joint, **design["base"].get("values", {}))
+    for old, new in zip(list(made["roles"]), design["roles"]):
+        rename_role(made, old, new)
+    return made
 
 
 def keys() -> list:

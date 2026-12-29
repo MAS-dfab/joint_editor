@@ -1,10 +1,14 @@
 from __future__ import annotations
 
 import importlib.util
+import math
 from dataclasses import replace
 
 import pytest
+from compas.geometry import Line
+from compas.geometry import Point
 from compas_timber import connections
+from compas_timber.elements import Beam
 from compas_timber.model import TimberModel
 
 from joint_editor.fixture_file import own_fixtures
@@ -24,6 +28,8 @@ from joint_editor.timeline.edits import EditError
 from joint_editor.timeline.edits import edited
 from joint_editor.timeline.library import LIBRARY
 from joint_editor.timeline.offers import offers
+from joint_editor.timeline.runtime import load_class
+from joint_editor.timeline.templates import opened
 from joint_editor.timeline.templates import template
 from joint_editor.timeline.view import _Scene
 from joint_editor.timeline.view import view
@@ -344,3 +350,62 @@ def test_a_lap_down_to_a_turned_plane_is_a_pocket_or_says_why_not():
     assert [row["kind"] for row in state(turn, "angle", "0")["machining"]] == ["Lap"]
     assert "meets it" in state(turn, "angle", "60")["errors"][lap]
     assert "parallel" in state(lap, "wall_a", "@turned")["errors"][lap]
+
+
+def test_a_copied_lap_opens_into_its_steps(tmp_path):
+    path, _ = scaffold_timeline(tmp_path / "looked_at.py", "existing:TLapJoint")
+    copied, its_fixture = scaffold_like(tmp_path / "my_lap.py", path)
+    design = read_timeline(its_fixture)
+
+    assert "base" not in design
+    assert [step["label"] for step in design["steps"]] == [
+        "Extend main beam", "Overlap", "Lap floor", "Lap in cross beam", "Lap in main beam", "Cut main beam",
+    ]
+    _, _, errors = made_outside(copied, stock_fixture("TOPO_T"), tmp_path)
+    assert not errors
+    assert offers(design, stock_fixture("TOPO_T"), "main_beam")["drilling"] == ""
+
+
+#: (angle, main_beam drawn away from the joint, cross_beam drawn forwards, where on cross_beam, sections)
+SQUARE, UNEQUAL = ((80, 80), (80, 80)), ((60, 100), (80, 140))
+CROSSINGS = [
+    (90, True, True, 0, SQUARE),
+    (60, True, False, 0, UNEQUAL),
+    (45, False, True, 1, UNEQUAL),
+    (120, False, False, 1, SQUARE),
+]
+
+
+@pytest.mark.parametrize("flip", [False, True])
+@pytest.mark.parametrize("topology", ["L", "T", "X"])
+def test_an_opened_lap_takes_the_same_wood_as_compas_timber(topology, flip):
+    values = {"cut_plane_bias": 0.3, "flip_lap_side": flip}
+    design = template(f"existing:{topology}LapJoint")
+    design["base"]["values"] = values
+    steps = load_class(generate(opened(design)))
+
+    def crossing(angle, away, forwards, end, sections):
+        x = {"L": 1000 * end, "T": 250 + 500 * end, "X": 250 + 500 * end}[topology]
+        dx, dy = math.cos(math.radians(angle)), math.sin(math.radians(angle))
+        dx = -dx if topology == "L" and end else dx
+        before = 400 if topology == "X" else 0
+        main = [Point(x - before * dx, -before * dy, 0), Point(x + 650 * dx, 650 * dy, 0)]
+        cross = [Point(0, 0, 0), Point(1000, 0, 0)]
+        lines = [Line(*(main if away else main[::-1])), Line(*(cross if forwards else cross[::-1]))]
+        return [Beam.from_centerline(line, *section) for line, section in zip(lines, sections)]
+
+    def cut(cls, beams, **settings):
+        model = TimberModel()
+        for beam in beams:
+            model.add_element(beam)
+        cls.create(model, *beams, **settings)
+        assert not model.process_joinery()
+        return [(beam.blank.volume, beam.geometry.volume, beam.geometry.centroid) for beam in beams]
+
+    for case in CROSSINGS:
+        theirs = cut(getattr(connections, f"{topology}LapJoint"), crossing(*case), **values)
+        ours = cut(steps, crossing(*case))
+        for (blank, volume, centre), (_, our_volume, our_centre) in zip(theirs, ours):
+            assert volume < blank - 1000, case
+            assert our_volume == pytest.approx(volume, rel=1e-4), case
+            assert our_centre.distance_to_point(centre) < 0.1, case
