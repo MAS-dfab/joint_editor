@@ -215,8 +215,13 @@ const partBeam = computed(() => String(step.value?.fields[state.value?.part ? "i
 const beam = computed(() => String(step.value?.fields.beam ?? ""));
 /** What a mortise or notch can fit: the tenons or steps made before it, on another beam. */
 const partners = computed(() => state.value?.design.steps.slice(0, index.value).filter((one) => one.kind === kind.value?.fits && one.fields.beam !== beam.value) ?? []);
-/** The selected mortise or notch: what it fits, or that it is on its own. */
-const fits = computed(() => (step.value ? state.value?.fits : null));
+/** The selected mortise or notch: what it fits, or that it is on its own (as the design says: the joint may still be running). */
+const fits = computed(() => {
+  const named = kind.value?.fields.find((field) => field.type === "tenon");
+  if (!named) return null;
+  const partner = state.value?.design.steps.find((one) => one.id === step.value?.fields[named.key]);
+  return { with: partner?.label ?? "", values: state.value?.fits?.values ?? {} };
+});
 const error = computed(() => (step.value ? state.value?.errors[step.value.id] : undefined));
 
 const note = computed(() => {
