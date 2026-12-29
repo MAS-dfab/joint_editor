@@ -1,10 +1,13 @@
-"""Methods a generated joint gets as they are, where its steps need them: for laps, for the multi-step lap, and for Anja's rotational lap."""
+"""Methods a generated joint gets as they are, where its steps need them.
+
+For laps down to a plane, for the multi-step lap, and for Anja's rotational lap.
+"""
 from __future__ import annotations
 
 #: What a joint with a lap down to a plane gets as a method
 LAP_DOWN_TO = '''
     def _lap_down_to(self, floor, start, wall_a, wall_b, beam, side_index):
-        \"\"\"The wood of `beam` between `start` and `floor`, and between two walls. The beam's own sides close the ends.\"\"\"
+        """The wood of `beam` between `start` and `floor`, and between two walls. Its own sides close the ends."""
         if wall_a.normal.cross(wall_b.normal).length > 1e-6:
             raise ValueError("The two walls of a lap have to be parallel")
         meets = "The floor of a lap has to stay clear of the side the lap starts from: this one meets it"

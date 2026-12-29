@@ -344,7 +344,8 @@ def test_a_lap_down_to_a_turned_plane_is_a_pocket_or_says_why_not():
     design, _ = edited(design, "set_step", {"id": lap, "field": "floor", "value": "@turned"})
 
     def state(step, field, value):
-        return view(edited(design, "set_step", {"id": step, "field": field, "value": value})[0], stock_fixture("TOPO_T"), lap).state
+        changed, _ = edited(design, "set_step", {"id": step, "field": field, "value": value})
+        return view(changed, stock_fixture("TOPO_T"), lap).state
 
     assert [row["kind"] for row in state(turn, "angle", "10")["machining"]] == ["Pocket"]
     assert [row["kind"] for row in state(turn, "angle", "0")["machining"]] == ["Lap"]
@@ -392,7 +393,7 @@ def test_an_opened_lap_takes_the_same_wood_as_compas_timber(topology, flip):
         main = [Point(x - before * dx, -before * dy, 0), Point(x + 650 * dx, 650 * dy, 0)]
         cross = [Point(0, 0, 0), Point(1000, 0, 0)]
         lines = [Line(*(main if away else main[::-1])), Line(*(cross if forwards else cross[::-1]))]
-        return [Beam.from_centerline(line, *section) for line, section in zip(lines, sections)]
+        return [Beam.from_centerline(line, *section) for line, section in zip(lines, sections, strict=True)]
 
     def cut(cls, beams, **settings):
         model = TimberModel()
@@ -405,7 +406,7 @@ def test_an_opened_lap_takes_the_same_wood_as_compas_timber(topology, flip):
     for case in CROSSINGS:
         theirs = cut(getattr(connections, f"{topology}LapJoint"), crossing(*case), **values)
         ours = cut(steps, crossing(*case))
-        for (blank, volume, centre), (_, our_volume, our_centre) in zip(theirs, ours):
+        for (blank, volume, centre), (_, our_volume, our_centre) in zip(theirs, ours, strict=True):
             assert volume < blank - 1000, case
             assert our_volume == pytest.approx(volume, rel=1e-4), case
             assert our_centre.distance_to_point(centre) < 0.1, case

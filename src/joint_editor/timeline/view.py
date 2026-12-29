@@ -206,7 +206,7 @@ class _Scene:
 
     @property
     def opened(self) -> _Scene | None:
-        """The joint started from as the steps it opens into (`templates.opened`): what its cards tell. None if it doesn't.
+        """The joint started from as the steps it opens into (`templates.opened`), or None: what its cards tell.
 
         compas_timber still makes the joint; that the steps make the same one is tested.
         """
@@ -361,30 +361,43 @@ class _Scene:
         return self._plane_cards
 
     def _opened_cards(self) -> tuple[list[dict], dict[str, str]]:
-        """The same for the joint started from, where it can be opened: a card for each step that is not a processing too."""
+        """The same for the joint started from, if it can be opened: also a card for each step that cuts nothing."""
         cards: list[dict] = []
         uses: dict[str, str] = {}
         if self.opened is None:
             return cards, uses
-        steps, (planes, made_from), names = self.opened, self.opened._planes_used(), self.opened._uses()  # noqa: SLF001
+        steps = self.opened
+        (planes, made_from), names = steps._planes_used(), steps._uses()  # noqa: SLF001
         for step in steps.design["steps"]:
             place, fields = f"base:{len(uses)}", step["fields"]
             if step["kind"] in FEATURE_KINDS:
-                for card in planes:
-                    if card["before"] == f"{step['id']}:0":
-                        cards.append({**card, "id": f"planes:{place}", "before": place})
+                its = [card for card in planes if card["before"] == f"{step['id']}:0"]
+                cards += [{**card, "id": f"planes:{place}", "before": place} for card in its]
                 uses[place] = made_from.get(f"{step['id']}:0") or _in_words(fields["floor"])
                 continue
             named = [ref for ref in (fields.get(key) for key in ("plane", "base", "start", "end")) if ref]
             words, result = [_in_words(ref) for ref in named], steps.preview.results.get(step["id"])
+            beam, name = fields.get("beam"), fields.get("name")
             label, about = {
-                "extend": (f"up to {words[0]}", f"{fields.get('beam')} is made longer, up to {words[0]}, so that there is wood to cut."),
-                "distance": (f"{fields.get('name')} = {_formatted(result)} mm", f"How far the beams overlap: from {words[0]} to {words[-1]}."),
-                "move": (fields.get("name"), f"{words[0]}, moved into the beam by {fields.get('distance')}. The laps go down to it."),
+                "extend": (
+                    f"up to {words[0]}",
+                    f"{beam} is made longer, up to {words[0]}, so that there is wood to cut.",
+                ),
+                "distance": (
+                    f"{name} = {_formatted(result)} mm",
+                    f"How far the beams overlap: from {words[0]} to {words[-1]}.",
+                ),
+                "move": (
+                    name,
+                    f"{words[0]}, moved into the beam by {fields.get('distance')}. The laps go down to it.",
+                ),
             }[step["kind"]]
-            shown = [steps.preview.planes[step["id"]]] if makes(step["kind"]) == "plane" else [steps._resolve(ref) for ref in named]  # noqa: SLF001
-            card = {"id": f"planes:base:{step['id']}", "before": place, "step": step["id"], "kind": step["kind"], "title": step["label"]}
-            cards.append({**card, "beam": fields.get("beam"), "label": label, "about": about, "uses": names[step["id"]], "planes": shown})
+            shown = [steps._resolve(ref) for ref in named]  # noqa: SLF001
+            if makes(step["kind"]) == "plane":
+                shown = [steps.preview.planes[step["id"]]]
+            card = {"id": f"planes:base:{step['id']}", "before": place, "step": step["id"], "kind": step["kind"]}
+            card.update(title=step["label"], beam=beam, label=label, about=about, uses=names[step["id"]], planes=shown)
+            cards.append(card)
         return cards, uses
 
     def _planes_name(self, planes: list[Plane], beam: Any) -> tuple[str | None, str]:
