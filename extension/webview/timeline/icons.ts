@@ -57,6 +57,8 @@ export const STEP_ICONS: Record<string, Component> = {
   single_tenon: Puzzle,
   mortise: SquareDashedBottom,
   tenon: Puzzle,
+  single_dovetail: Cone,
+  dovetail_mortise: SquareDashedBottom,
   dovetail: Cone,
   step_joint: CornerDownRight,
   birdsmouth: ChevronDown,

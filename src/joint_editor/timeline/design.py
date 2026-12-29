@@ -232,6 +232,7 @@ def _values_between(kind, design, steps, a, b):
         "tenon": {"beam": a, "into": b, "plane": f"{b}.ref", "length": f"{a}.side_depth / 2", "width": f"{a}.side_width / 3", "height": f"{b}.side_depth / 2", "lengthen": True},
         "mortise": {"beam": b, "side": "ref", "length": f"{a}.side_depth / 2", "width": f"{a}.side_width / 3", "depth": f"{b}.side_depth / 2", "shape": "round"},
         "dovetail": {"beam": a, "into": b, "plane": f"{b}.ref", "length": f"{a}.width", "width": f"{a}.width / 3", "height": f"{b}.side_depth / 3"},
+        "dovetail_mortise": {"beam": b, "side": "ref", "length": f"{a}.width", "width": f"{a}.width / 3", "depth": f"{b}.side_depth / 3", "cone_angle": "10", "flank_angle": "15", "radius": "10"},
         "step_joint": {"beam": a, "into": b, "depth": f"{b}.side_depth / 4", "heel_depth": f"{b}.side_depth / 4"},
         "birdsmouth": {"beam": b, "depth": f"{b}.side_depth / 3", "lean_a": f"90 - {point}", "lean_b": f"90 - {point}"},
         "ridge_lap": {"beam": a, "into": b},
@@ -243,7 +244,8 @@ def _values_between(kind, design, steps, a, b):
         named, fitted = FITS[kind]
         there = [step["id"] for step in steps if step["kind"] == fitted and step["fields"]["beam"] != b]
         return {"beam": b, named: there[-1]} if there else starts[kind]
-    starts["single_tenon"] = {key: value for key, value in starts["tenon"].items() if key != "into"}
+    for alone, both in (("single_tenon", "tenon"), ("single_dovetail", "dovetail")):
+        starts[alone] = {key: value for key, value in starts[both].items() if key != "into"}
     # A slot's plane has to look the right way for Slot.from_plane_and_beam: for the first beam that is the far side.
     if a == design["roles"][0]:
         starts["slot"]["plane"] = f"{a}.opp"

@@ -341,7 +341,13 @@ def test_each_of_three_beams_in_a_corner_can_have_a_cut_a_lap_and_a_tenon():
         assert [offered[kind] for kind in ("cut", "lap", "tenon")] == ["", "", ""], beam
 
 
-@pytest.mark.parametrize(("first", "second", "named", "size", "sized"), [("single_tenon", "mortise", "tenon", "depth", "height")])
+@pytest.mark.parametrize(
+    ("first", "second", "named", "size", "sized"),
+    [
+        ("single_tenon", "mortise", "tenon", "depth", "height"),
+        ("single_dovetail", "dovetail_mortise", "fits", "depth", "height"),
+    ],
+)
 def test_what_fits_another_follows_it_has_values_of_its_own_or_is_on_its_own(first, second, named, size, sized):
     beams = (BeamSpec(Line(Point(350, 600, 0), Point(0, 0, 0)), 60, 100), BeamSpec(Line(Point(-600, 0, 0), Point(600, 0, 0)), 60, 100))
     fixture = Fixture(beams=beams)

@@ -165,6 +165,21 @@ def _beams():
 #: The kinds of step: key -> label, category, help, the names of its `parts` where it is a processing in each of
 #: two beams (in `beam`, then in `into`: two nodes that share their parameters), what it makes (None, "plane", "point",
 #: "number"), its fields, and whether it is `hidden`: not in the add menu, while joints that have it still work
+#: What a dovetail is made with: on its own card, and on the one with its mortise from before they were apart
+_DOVETAIL = (
+    Field("plane", "Shoulder", "plane", section="Where", help="Where the dovetail starts: usually the other beam's side"),
+    Field("length", "Length", "expression", section="Size", unit="mm", help="How far it reaches down from the side it slides in from"),
+    Field("width", "Width", "expression", section="Size", unit="mm", help="At its narrow end"),
+    Field("height", "Goes in by", "expression", section="Size", unit="mm"),
+    Field("cone_angle", "Narrows by", "expression", "10", section="More", unit="°", help="How much it narrows along its length"),
+    Field("flank_angle", "Sides slope by", "expression", "15", section="More", unit="°", help="The angle of the dovetail cutter"),
+    Field("offset", "Offset across", "expression", "0", section="More", unit="mm"),
+    Field("rotation", "Rotation", "expression", "0", section="More", unit="°"),
+    Field("radius", "Corner radius", "expression", "10", section="More", unit="mm"),
+    Field("side", "Slides in from side", "side", "front", section="More"),
+)
+
+
 STEP_KINDS = {
     # ---- Geometry -------------------------------------------------------------------------
     "plane": {
@@ -498,24 +513,39 @@ STEP_KINDS = {
             Field("lengthen", "Lengthen the beam as far as it needs", "bool", False, section="Options", help="Wood for the tenon, where the beam ends before the other one's side"),
         ],
     },
+    "single_dovetail": {
+        "label": "Dovetail",
+        "category": "processing",
+        "help": "A tenon on a beam's end that widens as it goes in. The beam it slides into needs a dovetail mortise.",
+        "fields": [Field("beam", "Apply on", "role", section="Apply on"), *_DOVETAIL],
+    },
+    "dovetail_mortise": {
+        "label": "Dovetail mortise",
+        "category": "processing",
+        "help": "The place for a dovetail, open to one edge of the beam, where it slides in: where the dovetail is, and as big. Or on its own.",
+        "fields": [
+            Field("beam", "Apply on", "role", section="Apply on"),
+            Field("fits", "Fits", "tenon", "", section="Fits", help="The dovetail it is for: its place and sizes come from there", found=True),
+            *_placed("along", "rotation"),
+            Field("length", "Length", "expression", "", section="Size", unit="mm", help="From where the dovetail starts, down to its round end", found=True),
+            Field("width", "Width", "expression", "", section="Size", unit="mm", help="At its narrow end", found=True),
+            Field("depth", "Depth", "expression", "", section="Size", unit="mm", help="How deep it goes in", found=True),
+            Field("cone_angle", "Narrows by", "expression", "", section="Size", unit="°", help="How much it narrows along its length", found=True),
+            Field("flank_angle", "Sides slope by", "expression", "", section="Size", unit="°", help="The angle of the dovetail cutter", found=True),
+            Field("radius", "Corner radius", "expression", "", section="Size", unit="mm", found=True),
+        ],
+    },
+    # Both on one card, as joints from before they were apart have it
     "dovetail": {
         "label": "Dovetail & mortise",
         "parts": ("Dovetail tenon", "Dovetail mortise"),
         "category": "processing",
+        "hidden": True,
         "help": "A tenon that widens as it goes in, and the mortise it slides into from one side: it can't be pulled straight out.",
         "fields": [
             Field("beam", "Dovetail on", "role", section="Apply on"),
             Field("into", "Mortise in", "role", section="Apply on"),
-            Field("plane", "Shoulder", "plane", section="Where", help="Where the dovetail starts: usually the other beam's side"),
-            Field("length", "Length", "expression", section="Size", unit="mm", help="How far it reaches down from the side it slides in from"),
-            Field("width", "Width", "expression", section="Size", unit="mm", help="At its narrow end"),
-            Field("height", "Goes in by", "expression", section="Size", unit="mm"),
-            Field("cone_angle", "Narrows by", "expression", "10", section="More", unit="°", help="How much it narrows along its length"),
-            Field("flank_angle", "Sides slope by", "expression", "15", section="More", unit="°", help="The angle of the dovetail cutter"),
-            Field("offset", "Offset across", "expression", "0", section="More", unit="mm"),
-            Field("rotation", "Rotation", "expression", "0", section="More", unit="°"),
-            Field("radius", "Corner radius", "expression", "10", section="More", unit="mm"),
-            Field("side", "Slides in from side", "side", "front", section="More"),
+            *_DOVETAIL,
         ],
     },
     "step_joint": {
@@ -688,6 +718,7 @@ LENGTHENING_KINDS = (
     "double_cut",
     "single_tenon",
     "tenon",
+    "single_dovetail",
     "dovetail",
     "step_joint",
     "ridge_lap",
@@ -701,15 +732,16 @@ END_KINDS = (
     "slot",
     "single_tenon",
     "tenon",
+    "single_dovetail",
     "dovetail",
     "step_joint",
     "ridge_lap",
     "scarf",
 )
 #: Processings that fit another one, or are on their own: kind -> (the field that names the other, the kind that is)
-FITS = {"mortise": ("tenon", "single_tenon")}
+FITS = {"mortise": ("tenon", "single_tenon"), "dovetail_mortise": ("fits", "single_dovetail")}
 #: What a field of theirs is called in the other one, where that differs
-THERE = {"mortise.depth": "height"}
+THERE = {"mortise.depth": "height", "dovetail_mortise.depth": "height"}
 #: Processings that can go down to a plane made before, on one side of it: kind -> the field that names the plane
 DOWN_TO = {"lap": "floor", "room": "plane"}
 #: Processings shaping an end that meets the other beam, in both: where beams make a T there is one way round
@@ -726,6 +758,9 @@ NAMES = {
     "lap.width": "length",
     "single_tenon.offset": "start_y",
     "tenon.offset": "start_y",
+    "single_dovetail.offset": "start_y",
+    "single_dovetail.radius": "shape_radius",
+    "dovetail_mortise.radius": "shape_radius",
     "dovetail.offset": "start_y",
     "dovetail.radius": "shape_radius",
     "step_joint.shape": "step_shape",

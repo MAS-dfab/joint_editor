@@ -189,8 +189,7 @@ def _said_whole(design: dict, kind: str, key: str, value: str, beam: str) -> str
 
 
 def _made_otherwise(design: dict, step: dict, field: str, value: str) -> None:
-    """Turn a lap with a depth into one down to a plane, a mortise that fits a tenon into one on its own, and back,
-    with what else that needs."""
+    """Give a lap that comes down to a plane, or a mortise that comes to be on its own, what else it needs; and back."""
     kind, fields = step["kind"], step["fields"]
     if field == catalogue.DOWN_TO.get(kind) and bool(value) != bool(goes_down_to(step)):
         position = _index(design, step["id"])

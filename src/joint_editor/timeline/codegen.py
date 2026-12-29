@@ -133,7 +133,11 @@ def generate(design: dict, until_marker=False) -> Generated:
 
 
 #: What a mortise is made with: its class in compas_timber, and each value: (its argument, the step's field, what the tenon calls it)
-_MORTISE = ("Mortise", (("length", "length", "length"), ("width", "width", "width"), ("depth", "depth", "height"), ("shape", "shape", "shape"), ("shape_radius", "", "shape_radius")))
+_SIZES = (("length", "length", "length"), ("width", "width", "width"), ("depth", "depth", "height"))
+_SHAPE = ("shape", "shape", "shape")
+_MORTISE = ("Mortise", (*_SIZES, _SHAPE, ("shape_radius", "", "shape_radius")))
+_ANGLES = (("cone_angle", "cone_angle", "cone_angle"), ("flank_angle", "flank_angle", "flank_angle"))
+_DOVETAIL_MORTISE = ("DovetailMortise", (*_SIZES, *_ANGLES, _SHAPE, ("shape_radius", "radius", "shape_radius")))
 
 
 class _Generator:
@@ -1188,20 +1192,25 @@ class _Generator:
         w(f"self._add_feature({beam}, {name})", level)
 
     def write_mortise(self, values, fields, level):
-        self.write_placed_mortise("mortise", _MORTISE, "side.xaxis", "side.yaxis, side.xaxis", values, fields, level)
+        self.write_placed_mortise("mortise", _MORTISE, values, fields, level)
 
-    def write_placed_mortise(self, kind, made, along, axes, values, fields, level):
-        """Where the tenon is, from the side of the beam it comes in at; or on its own: its middle where the other beam
-        comes in, its length `along` that side, and its frame's `axes`."""
+    def write_placed_mortise(self, kind, made, values, fields, level):
+        """Where the tenon is, from the side of the beam it comes in at; or on its own, where the other beam comes in:
+        its middle there and its length along the beam; for a dovetail, from one side of the other beam across to its other."""
         side, tenon = values.get("side") or "ref", None
         index, other = self.index(values["beam"], side), relative(side)[1] or self.design["beams"][self.roles.index(values["beam"])]["faces"]
         if values.get(FITS[kind][0]):
             tenon, other, index, level = self.write_what_it_fits(values[FITS[kind][0]], values, level)
         if tenon and not values.get("side"):
-            frame = self.write_moved_frame(tenon, f"self.{other}", values, fields, index, level)
+            frame = self.write_moved_frame(kind, tenon, f"self.{other}", values, fields, index, level)
         else:
-            frame, length = "frame", self.expression(fields["length"]) if fields.get("length") else f"{tenon}.length"
-            self.write_own_frame({**values, "side": side}, fields, other, f"{along} * ({length} / 2)", axes, level)
+            if kind == "mortise":
+                length = self.expression(fields["length"]) if fields.get("length") else f"{tenon}.length"
+                start, axes = f"+ side.xaxis * ({length} / 2)", "side.yaxis, side.xaxis"
+            else:
+                widths = [f"self.{role}.get_dimensions_relative_to_side({one})[0]" for role, one in ((values["beam"], index), (other, self.index(other)))]
+                start, axes = f"- side.yaxis * (min({', '.join(widths)}) / 2)", "side.xaxis, -side.yaxis"
+            frame = self.write_own_frame({**values, "side": side}, fields, other, start, axes, level)
         self._write_mortise(made, tenon, frame, f"self.{values['beam']}", index, level, values, fields)
 
     def write_what_it_fits(self, fitted, values, level):
@@ -1225,12 +1234,13 @@ class _Generator:
         name = STEP_KINDS[tenon["kind"]]["label"].lower()
         return name if len(ids) == 1 else f"{name}_{ids.index(tenon['id']) + 1}"
 
-    def write_moved_frame(self, tenon, beam, values, fields, index, level):
-        """The code of the frame of `tenon`, moved and turned on the side it comes in at as the step says. A length of its own is as much longer at both ends."""
+    def write_moved_frame(self, kind, tenon, beam, values, fields, index, level):
+        """The code of the frame of `tenon`, moved and turned on the side it comes in at as the step says. A length of its
+        own is as much longer at both ends; a dovetail's is told from where it starts."""
         w = self.write
         frame = f"{tenon}.frame_from_params_and_beam({beam})"
         moves = [(key, axis) for key, axis in (("along", "xaxis"), ("across", "yaxis")) if _not_zero(fields.get(key))]
-        turn, length = _not_zero(fields.get("rotation")), fields.get("length")
+        turn, length = _not_zero(fields.get("rotation")), fields.get("length") if kind == "mortise" else None
         if not moves and not turn and not length:
             return frame
         if moves or turn:
@@ -1239,7 +1249,8 @@ class _Generator:
         for key, axis in moves:
             w(f"frame.point = frame.point + side.{axis} * {_wrap(self.expression(fields[key]))}", level)
         if turn or length:
-            w(f"middle = frame.point - frame.yaxis * ({tenon}.length / 2)", level)
+            long = f"{tenon}.length" if kind == "mortise" else f"{beam}.get_dimensions_relative_to_side({tenon}.ref_side_index)[1]"
+            w(f"middle = frame.point - frame.yaxis * ({long} / 2)", level)
         if turn:
             self.imports.add("import math")
             w(f"frame.rotate(math.radians({self.expression(fields['rotation'])}), side.normal, middle)", level)
@@ -1248,13 +1259,14 @@ class _Generator:
         return "frame"
 
     def write_own_frame(self, values, fields, other, start, axes, level):
-        """``frame``: where a mortise on its own is, from where the beam `other` comes to its side. Its length goes against the y axis."""
+        """``frame``, where a mortise on its own is: it starts from where the beam `other` comes to its side, and goes against the y axis."""
         self.write_side_centre(values, {key: value for key, value in fields.items() if value is not None}, level, other)
         self.imports.add("from compas.geometry import Frame")
-        self.write(f"frame = Frame(centre + {start}, {axes})", level)
+        self.write(f"frame = Frame(centre {start}, {axes})", level)
         if _not_zero(fields.get("rotation")):
             self.imports.add("import math")
             self.write(f"frame.rotate(math.radians({self.expression(fields['rotation'])}), side.normal, centre)", level)
+        return "frame"
 
     def _write_mortise(self, made, tenon, frame, into, index, level, values=None, fields=None):
         """The mortise `made`: its class, and what it is made with. Each value is its own, or as the code `tenon` has it."""
@@ -1279,11 +1291,27 @@ class _Generator:
     def lengthen_dovetail(self, values, fields, level):
         self.lengthen_into(self.plane(values["plane"]), f"self.{values['beam']}", fields["height"], level)
 
+    lengthen_single_dovetail = lengthen_dovetail
+
     def write_dovetail(self, values, fields, level):
-        self.imports.add("from compas_timber.fabrication import DovetailMortise")
+        """A dovetail and its mortise, from before they were apart."""
+        self._write_dovetail("dovetail", values, fields, level)
+        frame = f"dovetail.frame_from_params_and_beam(self.{values['beam']})"
+        self._write_mortise(_DOVETAIL_MORTISE, "dovetail", frame, f"self.{values['into']}", self.index(values["into"]), level)
+
+    def write_single_dovetail(self, values, fields, level):
+        step = next(step for step, _ in self.checked.steps if step["fields"] is values)
+        self._write_dovetail(self.tenon_name(step), values, fields, level)
+
+    def write_dovetail_mortise(self, values, fields, level):
+        if not values.get("fits"):
+            values = {**values, "shape": "radius"}  # as a dovetail
+        self.write_placed_mortise("dovetail_mortise", _DOVETAIL_MORTISE, values, fields, level)
+
+    def _write_dovetail(self, name, values, fields, level):
         self.imports.add("from compas_timber.fabrication import DovetailTenon")
         w = self.write
-        beam, into = f"self.{values['beam']}", f"self.{values['into']}"
+        beam = f"self.{values['beam']}"
         args = [
             self.plane(values["plane"]),
             beam,
@@ -1299,22 +1327,8 @@ class _Generator:
             f"shape_radius={self.expression(fields['radius'])}",
             f"ref_side_index={self.index(values['beam'], values['side'])}",
         ]
-        w.call("dovetail = ", "DovetailTenon.from_plane_and_beam", args, level)
-        w(f"self._add_feature({beam}, dovetail)", level)
-        args = [
-            f"dovetail.frame_from_params_and_beam({beam})",
-            into,
-            "length=dovetail.length",
-            "width=dovetail.width",
-            "depth=dovetail.height",
-            "cone_angle=dovetail.cone_angle",
-            "flank_angle=dovetail.flank_angle",
-            "shape=dovetail.shape",
-            "shape_radius=dovetail.shape_radius",
-            f"ref_side_index={self.index(values['into'])}",
-        ]
-        w.call("mortise = ", "DovetailMortise.from_frame_and_beam", args, level)
-        w(f"self._add_feature({into}, mortise)", level)
+        w.call(f"{name} = ", "DovetailTenon.from_plane_and_beam", args, level)
+        w(f"self._add_feature({beam}, {name})", level)
 
     def lengthen_step_joint(self, values, fields, level):
         self.write_lengthening(f"self.{values['beam']}", self.plane(f"{values['into']}.opp"), level)
