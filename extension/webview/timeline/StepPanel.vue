@@ -39,7 +39,7 @@
 
       <component :is="FOLDED[section.name] ? 'details' : 'section'" v-for="section in sections" :key="`${step.id} ${section.name}`" class="jd-section">
         <summary v-if="FOLDED[section.name]">
-          <template v-if="section.name === 'Six planes'"><span class="jd-field-label">six planes</span><PlaneList :rows="state.box" /></template>
+          <template v-if="section.name !== 'More'"><span class="jd-field-label">{{ section.name.toLowerCase() }}</span><PlaneList :rows="state.box" /></template>
           <span class="jd-slash">{{ FOLDED[section.name] }}</span>
         </summary>
         <div class="jd-section-fields">
@@ -78,10 +78,10 @@
             </div>
 
             <template v-else-if="field.type === 'tenon'">
-              <span class="jd-field-label" :title="field.help">{{ field.name }}</span>
+              <span class="jd-field-label" :title="field.help">fits</span>
               <div class="jd-segments" role="radiogroup" :aria-label="field.label" :title="field.help">
                 <button
-                  v-for="tenon in tenons"
+                  v-for="tenon in partners"
                   :key="tenon.id"
                   type="button"
                   role="radio"
@@ -92,11 +92,12 @@
                   <span class="jd-swatch" :style="{ background: roleColor(String(tenon.fields.beam)) }" />
                   {{ tenon.label }}
                 </button>
+                <button type="button" role="radio" :aria-checked="!value(field)" :class="{ 'jd-picked': !value(field) }" title="With a place and sizes of its own" @click="value(field) && set(field.key, '')">on its own</button>
               </div>
             </template>
 
             <div v-else-if="field.type === 'side'" class="jd-field">
-              <span :title="field.help">{{ field.name }}</span>
+              <span :title="field.help">{{ asked(field) }}<button v-if="own(field)" type="button" class="jd-slash" @click="set(field.key, '')">as {{ fits?.with }}</button></span>
               <SidePicker :model-value="String(value(field))" :beam="beam" :step-id="step.id" :field="field.key" @pick="set(field.key, $event)" />
             </div>
 
@@ -123,7 +124,7 @@
             </template>
 
             <fieldset v-else-if="field.type === 'choice'" class="jd-field jd-choice">
-              <span :title="field.help">{{ field.name }}</span>
+              <span :title="field.help">{{ asked(field) }}<button v-if="own(field)" type="button" class="jd-slash" @click="set(field.key, '')">as {{ fits?.with }}</button></span>
               <label v-for="[option, label] in field.options" :key="option" class="jd-check">
                 <input type="radio" :name="`${step.id}-${field.key}`" :checked="value(field) === option" @change="set(field.key, option)" />
                 {{ label }}
@@ -142,12 +143,13 @@
                   class="jd-grow"
                   :model-value="String(value(field))"
                   mono
-                  :invalid="!String(value(field)).trim()"
-                  placeholder="a number or expression"
+                  :invalid="!String(value(field)).trim() && !(fits && (fits.with || field.section === 'Place'))"
+                  :placeholder="fits?.values[field.key] || 'a number or expression'"
                   :title="EXPRESSION_HELP"
                   @commit="set(field.key, $event)"
                 />
                 <span v-if="field.unit" class="jd-unit">{{ field.unit }}</span>
+                <button v-if="own(field)" type="button" class="jd-slash" @click="set(field.key, '')">as {{ fits?.with }}</button>
               </span>
               <small v-if="worked(field)" class="jd-value">= {{ worked(field) }} {{ field.unit }}</small>
             </label>
@@ -211,8 +213,10 @@ const index = computed(() => state.value?.design.steps.findIndex((s) => s.id ===
 const kind = computed(() => (step.value ? state.value?.vocabulary.stepKinds[step.value.kind] : undefined));
 const partBeam = computed(() => String(step.value?.fields[state.value?.part ? "into" : "beam"] ?? ""));
 const beam = computed(() => String(step.value?.fields.beam ?? ""));
-/** The tenons a mortise can be for: those made before it. */
-const tenons = computed(() => state.value?.design.steps.slice(0, index.value).filter((one) => one.kind === "single_tenon") ?? []);
+/** What a mortise or notch can fit: the tenons or steps made before it, on another beam. */
+const partners = computed(() => state.value?.design.steps.slice(0, index.value).filter((one) => one.kind === kind.value?.fits && one.fields.beam !== beam.value) ?? []);
+/** The selected mortise or notch: what it fits, or that it is on its own. */
+const fits = computed(() => (step.value ? state.value?.fits : null));
 const error = computed(() => (step.value ? state.value?.errors[step.value.id] : undefined));
 
 const note = computed(() => {
@@ -242,7 +246,7 @@ const sections = computed(() => {
   }
   const result: { name: string; fields: FieldSpec[] }[] = [];
   for (const field of fields) {
-    const name = field.section || "Settings";
+    const name = fits.value?.with && ["Place", "Size"].includes(field.section) ? "Place and sizes" : field.section || "Settings";
     let section = result.find((s) => s.name === name);
     if (!section) result.push((section = { name, fields: [] }));
     section.fields.push(field);
@@ -251,7 +255,7 @@ const sections = computed(() => {
 });
 
 /** The sections that open with a click, and what to click. */
-const FOLDED: Record<string, string> = { More: "more", "Six planes": "change" };
+const FOLDED: Record<string, string> = { More: "more", "Six planes": "change", "Place and sizes": "change" };
 
 /** The selected lap or pocket, if it goes down to a plane: its panel is in plain words. */
 const lap = computed(() => (step.value ? state.value?.lap : null));
@@ -268,13 +272,20 @@ const calm = computed(() => kind.value?.category === "geometry" && kind.value.fi
 /** What a field is called: as in the code, or where the panel is calm, as one would ask for it. */
 function asked(field: FieldSpec) {
   if (lap.value) return { beam: "in beam", other: "with beam" }[field.key] ?? field.label.toLowerCase();
+  if (fits.value) return field.label.toLowerCase();
   if (!calm.value) return field.name;
   const along = field.key === "distance" ? String(step.value?.fields.along) : "";
   return { "-normal": "into the beam by", normal: "out of the beam by" }[along] ?? field.label.toLowerCase();
 }
 
+/** Whether a mortise or notch that fits something has this value of its own instead. */
+function own(field: FieldSpec) {
+  return Boolean(fits.value?.with && step.value?.fields[field.key]);
+}
+
 function value(field: FieldSpec) {
-  const found = lap.value && (field.key === "other" || field.key === "way") ? lap.value[field.key] : "";
+  const theirs = fits.value && ["side", "choice"].includes(field.type) ? fits.value.values[field.key] : "";
+  const found = lap.value && (field.key === "other" || field.key === "way") ? lap.value[field.key] : theirs;
   return step.value?.fields[field.key] || found || (step.value?.fields[field.key] ?? "");
 }
 

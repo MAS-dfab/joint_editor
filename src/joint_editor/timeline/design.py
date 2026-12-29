@@ -30,6 +30,8 @@ from joint_editor.timeline.catalogue import STEP_KINDS
 from joint_editor.timeline.catalogue import WORLD_DIRECTIONS
 from joint_editor.timeline.catalogue import Field
 from joint_editor.timeline.catalogue import DOWN_TO
+from joint_editor.timeline.catalogue import FITS
+from joint_editor.timeline.catalogue import THERE
 from joint_editor.timeline.catalogue import closing_sides
 from joint_editor.timeline.catalogue import makes
 from joint_editor.timeline.catalogue import relative
@@ -199,7 +201,6 @@ def _values_between(kind, design, steps, a, b):
     planes, points = made("plane"), made("point")
     last_plane = planes[-1] if planes else f"{b}.ref"
     last_point = points[-1] if points else JOINT
-    tenons = [step["id"] for step in steps if step["kind"] == "single_tenon" and step["fields"]["beam"] != b]
     lengths = [p["name"] for p in design["parameters"] if p["kind"] == "length"]
     depth = lengths[0] if lengths else "20"
     side = side_of(last_plane)
@@ -229,7 +230,7 @@ def _values_between(kind, design, steps, a, b):
         "axis_anchor": {"through": JOINT, "along": f"{a}.{AXIS}", "surface": f"{b}.opp", "xaxis": f"{b}.{AXIS}"},
         "point_anchor": {"point": JOINT},
         "tenon": {"beam": a, "into": b, "plane": f"{b}.ref", "length": f"{a}.side_depth / 2", "width": f"{a}.side_width / 3", "height": f"{b}.side_depth / 2", "lengthen": True},
-        "mortise": {"beam": b, "tenon": tenons[-1] if tenons else ""},
+        "mortise": {"beam": b, "side": "ref", "length": f"{a}.side_depth / 2", "width": f"{a}.side_width / 3", "depth": f"{b}.side_depth / 2", "shape": "round"},
         "dovetail": {"beam": a, "into": b, "plane": f"{b}.ref", "length": f"{a}.width", "width": f"{a}.width / 3", "height": f"{b}.side_depth / 3"},
         "step_joint": {"beam": a, "into": b, "depth": f"{b}.side_depth / 4", "heel_depth": f"{b}.side_depth / 4"},
         "birdsmouth": {"beam": b, "depth": f"{b}.side_depth / 3", "lean_a": f"90 - {point}", "lean_b": f"90 - {point}"},
@@ -238,6 +239,10 @@ def _values_between(kind, design, steps, a, b):
         "contour": {"beam": b, "length": f"{a}.side_depth", "width": f"{b}.side_width / 2", "depth": f"{b}.side_depth / 3"},
         "surface": {"beam": b, "length": f"{a}.side_depth * 2", "depth": f"{b}.side_depth / 3"},
     }
+    if kind in FITS:  # the last one there is that goes in, or on its own
+        named, fitted = FITS[kind]
+        there = [step["id"] for step in steps if step["kind"] == fitted and step["fields"]["beam"] != b]
+        return {"beam": b, named: there[-1]} if there else starts[kind]
     starts["single_tenon"] = {key: value for key, value in starts["tenon"].items() if key != "into"}
     # A slot's plane has to look the right way for Slot.from_plane_and_beam: for the first beam that is the far side.
     if a == design["roles"][0]:
@@ -255,6 +260,34 @@ def lap_between(design, fields) -> dict:
     other = fields.get("other") or next(role for role in design["roles"] if role != beam)
     walls = zip(("wall_a", "wall_b"), closing_sides(design["topology"]), strict=True)
     return {"other": other, **{key: fields.get(key) or f"{other}.{seen_from(design, other, side, beam)}" for key, side in walls}}
+
+
+def what_it_fits(step, steps):
+    """The step of `steps` that a mortise or notch fits, or None: it is on its own, or something else."""
+    key, _ = FITS.get(step["kind"], ("", ""))
+    return next((one for one in steps if one["id"] == step["fields"].get(key)), None) if step["fields"].get(key) else None
+
+
+def own_fields(kind) -> list:
+    """The fields of a mortise or notch that come from what it fits, unless they are its own."""
+    named = FITS[kind][0]
+    return [field for field in STEP_KINDS[kind]["fields"] if field.found and field.key != named]
+
+
+def fitting(design, step, other: str) -> dict:
+    """The fields of the mortise or notch `step` where it comes to fit the step `other` (its id), or, without one, to be
+    on its own: with the same sizes."""
+    named, fields = FITS[step["kind"]][0], own_fields(step["kind"])
+    if other:
+        return {named: other, **{field.key: "" for field in fields}}
+    before = what_it_fits(step, design["steps"])
+    there = before["fields"] if before else {}
+    usual = new_step(step["kind"], {**design, "steps": []}, 0, step["fields"]["beam"])["fields"]
+    sizes = {}
+    for field in fields:
+        its = there.get(THERE.get(f"{step['kind']}.{field.key}", field.key), "") if field.section == "Size" else ""
+        sizes[field.key] = step["fields"].get(field.key) or its or usual[field.key]
+    return {named: "", **sizes}
 
 
 def goes_down_to(step) -> str:
@@ -573,13 +606,12 @@ def _check_step(step, roles, result, taken):
             if unknown:
                 raise ExpressionError(f"{label}: there is no beam {unknown[0]!r}")
         elif type_ == "tenon":
-            tenons = {step["id"]: step["fields"]["beam"] for step, _ in result.steps if step["kind"] == "single_tenon"}
-            if not tenons:
-                raise ExpressionError("A mortise needs a tenon before it: add one to the beam that goes in")
-            if tenons.get(value) == values["beam"] or set(tenons.values()) == {values["beam"]}:
-                raise ExpressionError(f"The tenon is on {values['beam']} itself: its mortise goes in another beam")
-            if value not in tenons:
-                raise ExpressionError(f"{label}: choose a tenon made before this step")
+            its, fitted = STEP_KINDS[kind]["label"].lower(), FITS[kind][1]
+            there, name = {step["id"]: step["fields"]["beam"] for step, _ in result.steps if step["kind"] == fitted}, STEP_KINDS[fitted]["label"].lower()
+            if there.get(value) == values["beam"]:
+                raise ExpressionError(f"The {name} is on {values['beam']} itself: its {its} goes in another beam")
+            if value not in there:
+                raise ExpressionError(f"{label}: choose a {name} made before this step, or on its own")
         elif type_ == "side":
             side, other = relative(value or "")
             if side not in LONG_SIDES:
@@ -633,6 +665,10 @@ def _check_kind(kind, values):
         raise ExpressionError("The tenon and the mortise go on two different beams")
     elif kind in ("dovetail", "step_joint", "ridge_lap") and values.get("beam") == values.get("into"):
         raise ExpressionError("Choose two different beams")
+    if kind in FITS and not values.get(FITS[kind][0]):
+        for field in own_fields(kind):
+            if field.section == "Size" and field.type == "expression" and not str(values.get(field.key) or "").strip():
+                raise ExpressionError(f"{field.label}: it is on its own, so it needs a size")
     if kind in DOWN_TO:
         beside = values.get(DOWN_TO[kind])
         if beside and not values.get("way") and not (kind == "lap" and values.get("start")):

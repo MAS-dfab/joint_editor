@@ -88,7 +88,7 @@ class Field(NamedTuple):
     - ``direction``: an axis (as below), or the moved plane's own normal,
     - ``axis``: a beam's axis, a world axis, or a side's or plane's normal,
     - ``corners``: points, ``(x, y), (x, y), (x, y)``, `count` of them, each number an expression (a point can have four); or empty,
-    - ``tenon``: the id of a tenon made before,
+    - ``tenon``: the id of the tenon made before that it fits (see `FITS`), or empty: it is on its own,
     - ``expression``, ``bool``, ``choice`` (one of `options`).
 
     A field with `instead_of` is another way to draw the step, for the few joints that need it: the page shows it only
@@ -137,6 +137,20 @@ def _beside(plane):
         Field("start", "Top", "plane", "", section="Six planes", help="All wood between this and the plane goes", **found),
         Field("wall_a", "First wall", "plane", "", section="Six planes", help="One edge of the lap", **found),
         Field("wall_b", "Second wall", "plane", "", section="Six planes", help="Its other edge, parallel to the first", **found),
+    )
+
+
+def _placed(*moves):
+    """Where a mortise or notch is: from what it fits, moved, or on its own where the other beam comes to a side."""
+    help_ = "On its own: from where the other beam comes in. With what it fits: from there"
+    names = {
+        "along": ("Along the beam", "mm", help_),
+        "across": ("Across the beam", "mm", help_),
+        "rotation": ("Turned", "°", "About its own middle"),
+    }
+    return (
+        Field("side", "In side", "side", "", section="Place", found=True),
+        *(Field(key, names[key][0], "expression", "", section="Place", unit=names[key][1], help=names[key][2], found=True) for key in moves),
     )
 
 
@@ -453,10 +467,15 @@ STEP_KINDS = {
     "mortise": {
         "label": "Mortise",
         "category": "processing",
-        "help": "The place for a tenon in a beam it goes into: where the tenon is, and as big. A tenon through two beams has one in each.",
+        "help": "The place for a tenon in a beam it goes into: where the tenon is, and as big. A tenon through two beams has one in each. Or on its own.",
         "fields": [
             Field("beam", "Apply on", "role", section="Apply on"),
-            Field("tenon", "Fits", "tenon", section="Fits", help="The tenon it is for: its place and sizes come from there"),
+            Field("tenon", "Fits", "tenon", "", section="Fits", help="The tenon it is for: its place and sizes come from there", found=True),
+            *_placed("along", "across", "rotation"),
+            Field("length", "Length", "expression", "", section="Size", unit="mm", help="Its long side", found=True),
+            Field("width", "Width", "expression", "", section="Size", unit="mm", help="Its short side", found=True),
+            Field("depth", "Depth", "expression", "", section="Size", unit="mm", help="How deep it goes in", found=True),
+            Field("shape", "Shape", "choice", "", section="Size", options=(("round", "Round"), ("square", "Square"), ("automatic", "Automatic")), found=True),
         ],
     },
     # Both on one card, as joints from before they were apart have it
@@ -687,6 +706,10 @@ END_KINDS = (
     "ridge_lap",
     "scarf",
 )
+#: Processings that fit another one, or are on their own: kind -> (the field that names the other, the kind that is)
+FITS = {"mortise": ("tenon", "single_tenon")}
+#: What a field of theirs is called in the other one, where that differs
+THERE = {"mortise.depth": "height"}
 #: Processings that can go down to a plane made before, on one side of it: kind -> the field that names the plane
 DOWN_TO = {"lap": "floor", "room": "plane"}
 #: Processings shaping an end that meets the other beam, in both: where beams make a T there is one way round

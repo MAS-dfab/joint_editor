@@ -27,8 +27,10 @@ from joint_editor.timeline import display
 from joint_editor.timeline.catalogue import BEAM_POINTS
 from joint_editor.timeline.catalogue import CATEGORIES
 from joint_editor.timeline.catalogue import FEATURE_KINDS
+from joint_editor.timeline.catalogue import FITS
 from joint_editor.timeline.catalogue import JOINT
 from joint_editor.timeline.catalogue import REFERENCE_TYPES
+from joint_editor.timeline.catalogue import THERE
 from joint_editor.timeline.catalogue import closing_sides
 from joint_editor.timeline.catalogue import makes
 from joint_editor.timeline.catalogue import name_of
@@ -46,10 +48,12 @@ from joint_editor.timeline.design import base_of
 from joint_editor.timeline.design import beam_met
 from joint_editor.timeline.design import goes_down_to
 from joint_editor.timeline.design import lap_between
+from joint_editor.timeline.design import own_fields
 from joint_editor.timeline.design import references
 from joint_editor.timeline.design import seen_from
 from joint_editor.timeline.design import side_index
 from joint_editor.timeline.design import side_of
+from joint_editor.timeline.design import what_it_fits
 from joint_editor.timeline.expressions import FUNCTIONS
 from joint_editor.timeline.expressions import MEASUREMENTS
 from joint_editor.timeline.library import PROCESSINGS
@@ -258,8 +262,9 @@ class _Scene:
             "uses": self._uses(),
             "dimensions": self._dimensions(selected) + self._opened_dimensions(selected),
             "machining": self._machining(selected),
-            "box": self._box(selected),
+            "box": self._box(selected) or self._own_or_theirs(selected),
             "lap": self._lap(selected),
+            "fits": self._fits(selected),
             "base": self._base(),
             "planes": [{key: value for key, value in card.items() if key not in ("planes", "step")} for card in planes],
             "madeFrom": made_from,
@@ -293,7 +298,8 @@ class _Scene:
         found = {}
         for step, expressions in self.generated.checked.steps:
             names = [value[1:] for value in step["fields"].values() if isinstance(value, str) and value.startswith("@")]
-            names += [one["label"] for one in self.design["steps"] if step["kind"] == "mortise" and one["id"] == step["fields"]["tenon"]]
+            fitted = what_it_fits(step, self.design["steps"])
+            names += [fitted["label"]] if fitted else []
             for expression in expressions.values():
                 names.extend(sorted(expression.parameters))
             found[step["id"]] = list(dict.fromkeys(names))
@@ -525,8 +531,10 @@ class _Scene:
             return None
         way = -floor.normal if step["fields"].get("way") == "opposite" else floor.normal
         incidence = beam_ref_side_incidence_with_vector(getattr(self.joint, beam), way, ignore_ends=True)
-        index = min(incidence, key=incidence.get)
-        other = lap_between(self.design, step["fields"])["other"]
+        return self._side_at(beam, min(incidence, key=incidence.get), lap_between(self.design, step["fields"])["other"])
+
+    def _side_at(self, beam: str, index: int, other: str) -> str | None:
+        """The long side of `beam` with that index, relative to the beam `other`."""
         keys = {side: seen_from(self.design, beam, side, other) for side in LONG_SIDES}
         return next((side for side, key in keys.items() if side_index(self.joint, beam, key) == index), None)
 
@@ -541,6 +549,49 @@ class _Scene:
             up = floor.normal.dot(start.closest_point(self.location) - floor.closest_point(self.location))
             way = "along" if up > 0 else "opposite"
         return {"other": lap_between(self.design, fields)["other"], "way": way}
+
+    def _fits(self, selected: str | None) -> dict | None:
+        """What the selected mortise or notch fits, and what each of its fields comes to: its own value, or that one's."""
+        step = next((one for one in self.design["steps"] if one["id"] == selected and one["kind"] in FITS), None)
+        if step is None:
+            return None
+        kind, fields, fitted = step["kind"], step["fields"], what_it_fits(step, self.design["steps"])
+        _, made = next(iter(self.preview.features.get(selected, [])), (None, None))
+        values = {}
+        for one in own_fields(kind):
+            if one.type == "choice":
+                value = fields[one.key] or (fitted or step)["fields"].get(THERE.get(f"{kind}.{one.key}", one.key), "")
+            elif one.type == "side":
+                beam = fields["beam"]
+                spec = self.design["beams"][self.design["roles"].index(beam)]
+                faces = fitted["fields"]["beam"] if fitted else spec["faces"]
+                side = None if made is None else self._side_at(beam, made.ref_side_index, faces)
+                value = seen_from(self.design, beam, side, faces) if side else ""
+            elif one.section == "Place":
+                value = self.preview.step_values.get(selected, {}).get(one.key, 0)
+            else:
+                value = getattr(made, name_of(kind, one.key), "")
+            values[one.key] = _formatted(value)
+        return {"with": fitted["label"] if fitted else "", "values": values}
+
+    def _own_or_theirs(self, selected: str | None) -> list[dict]:
+        """The place and sizes of the selected mortise or notch, where it fits something, and which are its own."""
+        fits = self._fits(selected)
+        if not fits or not fits["with"]:
+            return []
+        step = next(one for one in self.design["steps"] if one["id"] == selected)
+        rows, moved = [], False
+        for one in own_fields(step["kind"]):
+            value, own = fits["values"][one.key], bool(step["fields"][one.key])
+            if one.section == "Place" and not own:
+                continue
+            moved = moved or one.section == "Place"
+            side = f"{step['fields']['beam']}.{value}"
+            text = self._ref_words(side) if one.type == "side" else dict(one.options).get(value, value)
+            text = f"{text}{one.unit}" if one.unit == "°" else f"{text} {one.unit}".strip()
+            rows.append({"what": one.label.lower(), "planes": [["", text]], "note": "its own" if own else ""})
+        place = {"what": "place", "planes": [["", f"where {fits['with']} comes in"]], "note": ""}
+        return rows if moved else [place, *rows]
 
     def _shown_steps(self) -> list[dict]:
         steps = self.design["steps"][: self.marker]
@@ -804,6 +855,7 @@ def vocabulary() -> dict[str, Any]:
                 "category": spec["category"],
                 "makes": spec.get("makes"),
                 "parts": list(spec.get("parts", ())),
+                "fits": FITS.get(kind, ("", ""))[1],
                 "fields": [
                     {
                         "key": one.key,

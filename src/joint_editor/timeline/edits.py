@@ -20,6 +20,7 @@ from joint_editor.timeline.design import PAIR
 from joint_editor.timeline.design import PARAMETER_KINDS
 from joint_editor.timeline.design import REFERENCE_KINDS
 from joint_editor.timeline.design import TOPOLOGIES
+from joint_editor.timeline.design import fitting
 from joint_editor.timeline.design import goes_down_to
 from joint_editor.timeline.design import lap_down_to
 from joint_editor.timeline.design import lap_left_open
@@ -187,6 +188,20 @@ def _said_whole(design: dict, kind: str, key: str, value: str, beam: str) -> str
     return f"{value}>{design['beams'][design['roles'].index(role)]['faces']}"
 
 
+def _made_otherwise(design: dict, step: dict, field: str, value: str) -> None:
+    """Turn a lap with a depth into one down to a plane, a mortise that fits a tenon into one on its own, and back,
+    with what else that needs."""
+    kind, fields = step["kind"], step["fields"]
+    if field == catalogue.DOWN_TO.get(kind) and bool(value) != bool(goes_down_to(step)):
+        position = _index(design, step["id"])
+        if value:
+            fields.update(lap_down_to(design, step, value, design["steps"][:position]))
+        else:
+            fields.update(new_step(kind, design, position, fields["beam"])["fields"])
+    if field == catalogue.FITS.get(kind, ("",))[0] and bool(value) != bool(fields[field]):
+        fields.update(fitting(design, step, value))
+
+
 def _set_step(design: dict, data: dict, _selected: str | None) -> None:
     step, field, value = design["steps"][_index(design, data["id"])], data["field"], data["value"]
     if field == "label":
@@ -201,14 +216,7 @@ def _set_step(design: dict, data: dict, _selected: str | None) -> None:
             rename_references(design, step["fields"]["name"], value)
         if field in ("beam", "into", "other") and value in design["roles"]:
             _change_beam(design, step, field, value)
-        if field == catalogue.DOWN_TO.get(step["kind"]) and bool(value) != bool(goes_down_to(step)):
-            # to a lap down to a plane, with what else that needs, and back to one with a depth
-            beam = step["fields"]["beam"]
-            position = _index(design, step["id"])
-            if value:
-                step["fields"].update(lap_down_to(design, step, value, design["steps"][:position]))
-            else:
-                step["fields"].update(new_step(step["kind"], design, position, beam)["fields"])
+        _made_otherwise(design, step, field, value)
         if step["kind"] in catalogue.DOWN_TO and field == "way":
             step["fields"]["start"] = ""  # it starts from the beam's side that faces that way
         if step["kind"] in catalogue.DOWN_TO and field == "other":

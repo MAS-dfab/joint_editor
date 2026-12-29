@@ -15,6 +15,7 @@ from compas.geometry import distance_point_point
 from joint_editor.timeline.catalogue import END_KINDS
 from joint_editor.timeline.catalogue import EXTENSION_KINDS
 from joint_editor.timeline.catalogue import FEATURE_KINDS
+from joint_editor.timeline.catalogue import FITS
 from joint_editor.timeline.edits import edited
 from joint_editor.timeline.view import _Scene
 from joint_editor.timeline.view import on_fixture
@@ -23,7 +24,7 @@ if TYPE_CHECKING:
     from joint_editor.fixture import Fixture
 
 #: These say themselves which beams they need
-_SAY_IT_THEMSELVES = ("mortise", "step_joint", "ridge_lap")
+_SAY_IT_THEMSELVES = (*FITS, "step_joint", "ridge_lap")
 _WHY = {
     "drilling": "ends where the beams meet, so there is nothing to drill through there yet: lengthen it first",
     "dovetail": "can't have one here: compas_timber can't work out its mortise on these beams. Try it on beams at 90° or 60°",
@@ -40,8 +41,8 @@ def offers(design: dict, fixture: Fixture, beam: str | None) -> dict[str, str]:
     ending = _ending(on_fixture(bare, fixture))
     found = {}
     for kind in (*FEATURE_KINDS, *EXTENSION_KINDS):
-        # a mortise is for a tenon that is there
-        found[kind] = why = _why_not(design if kind == "mortise" else bare, fixture, kind, beam, ending)
+        # a mortise fits a tenon that is there
+        found[kind] = why = _why_not(design if kind in FITS else bare, fixture, kind, beam, ending)
         # What was done to the beam already, by the joint it extends too, may have made a place for it: a longer beam can be drilled where the beams meet, one that ends there can't.
         if why and (design["steps"] or design.get("base")) and kind not in END_KINDS and not _why_not(design, fixture, kind, beam, ending):
             found[kind] = ""

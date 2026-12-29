@@ -341,16 +341,56 @@ def test_each_of_three_beams_in_a_corner_can_have_a_cut_a_lap_and_a_tenon():
         assert [offered[kind] for kind in ("cut", "lap", "tenon")] == ["", "", ""], beam
 
 
+@pytest.mark.parametrize(("first", "second", "named", "size", "sized"), [("single_tenon", "mortise", "tenon", "depth", "height")])
+def test_what_fits_another_follows_it_has_values_of_its_own_or_is_on_its_own(first, second, named, size, sized):
+    beams = (BeamSpec(Line(Point(350, 600, 0), Point(0, 0, 0)), 60, 100), BeamSpec(Line(Point(-600, 0, 0), Point(600, 0, 0)), 60, 100))
+    fixture = Fixture(beams=beams)
+
+    def made(design):
+        preview = _Scene(design, fixture).preview
+        assert not preview.errors
+        assert not preview.error
+        (feature,) = preview.beams[1].features
+        return feature.params.as_dict(), preview.beams[1].geometry.volume
+
+    design, one = edited(template("scratch:T"), "add_step", {"kind": first, "beam": "main_beam"})
+    design, two = edited(design, "add_step", {"kind": second, "beam": "cross_beam"})
+    as_the_first = made(design)
+    assert view(design, fixture, two).state["fits"]["with"] == design["steps"][0]["label"]
+
+    alone, _ = edited(design, "set_step", {"id": two, "field": named, "value": ""})
+    alone_values, volume = made(alone)
+    assert volume == pytest.approx(as_the_first[1])  # it stays where it was, as big
+    alone, _ = edited(alone, "remove_step", {"id": one})
+    assert made(alone)[0] == alone_values
+
+    own, _ = edited(design, "set_step", {"id": two, "field": size, "value": "12"})
+    own, _ = edited(own, "set_step", {"id": one, "field": sized, "value": "17"})  # the others still follow
+    assert view(own, fixture, two).state["fits"]["values"][size] == "12"
+    assert [row["what"] for row in view(own, fixture, two).state["box"] if row["note"] == "its own"] == [size.replace("_", " ")]
+    back, _ = edited(own, "set_step", {"id": two, "field": size, "value": ""})
+    assert view(back, fixture, two).state["fits"]["values"][size] == "17"
+
+    moved, _ = edited(design, "set_step", {"id": two, "field": "along", "value": "40"})
+    assert made(moved)[0] != as_the_first[0]
+    assert made(moved)[1] == pytest.approx(as_the_first[1])
+
+
+def test_a_mortise_on_its_own_needs_its_sizes():
+    design, mortise = edited(template("scratch:T"), "add_step", {"kind": "mortise", "beam": "cross_beam"})
+    design, _ = edited(design, "set_step", {"id": mortise, "field": "width", "value": ""})
+    assert "needs a size" in _Scene(design, stock_fixture("TOPO_T")).preview.errors[mortise]
+
+
 def test_a_tenon_through_two_beams_has_a_mortise_in_each():
     design = template("scratch:T") | {"topology": "Y", "roles": ["post", "frame_a", "frame_b"]}
     design["beams"] = [{"faces": "frame_a"}, {"faces": "frame_b"}, {"faces": "post"}]
     beams = tuple(BeamSpec(Line(Point(0, 0, 0), Point(*end)), 80, 80) for end in ((0, 0, 600), (0, 600, 0), (600, 0, 0)))
     fixture = Fixture(beams=beams)
-    assert "needs a tenon" in offers(design, fixture, "frame_a")["mortise"]
+    assert offers(design, fixture, "frame_a")["mortise"] == ""  # it can be on its own
 
     design, tenon = edited(design, "add_step", {"kind": "single_tenon", "beam": "post"})
     design, _ = edited(design, "set_step", {"id": tenon, "field": "height", "value": "frame_b.side_depth"})
-    assert "on post itself" in offers(design, fixture, "post")["mortise"]
     for beam in ("frame_b", "frame_a"):
         assert offers(design, fixture, beam)["mortise"] == ""
         design, _ = edited(design, "add_step", {"kind": "mortise", "beam": beam})

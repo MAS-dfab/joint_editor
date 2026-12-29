@@ -15,6 +15,7 @@ from joint_editor.timeline.catalogue import AXIS
 from joint_editor.timeline.catalogue import BEAM_POINTS
 from joint_editor.timeline.catalogue import EXTENSION_KINDS
 from joint_editor.timeline.catalogue import FEATURE_KINDS
+from joint_editor.timeline.catalogue import FITS
 from joint_editor.timeline.catalogue import JOINT
 from joint_editor.timeline.catalogue import LENGTHENING_KINDS
 from joint_editor.timeline.catalogue import LONG_SIDES
@@ -22,6 +23,7 @@ from joint_editor.timeline.catalogue import NEAREST
 from joint_editor.timeline.catalogue import OWN_NORMAL
 from joint_editor.timeline.catalogue import REFERENCE_KINDS
 from joint_editor.timeline.catalogue import SIDES
+from joint_editor.timeline.catalogue import STEP_KINDS
 from joint_editor.timeline.catalogue import WORLD_DIRECTIONS
 from joint_editor.timeline.catalogue import closing_sides
 from joint_editor.timeline.catalogue import relative
@@ -128,6 +130,10 @@ def generate(design: dict, until_marker=False) -> Generated:
     """
     checked = check(design, until_marker=until_marker)
     return _Generator(design, checked).generate()
+
+
+#: What a mortise is made with: its class in compas_timber, and each value: (its argument, the step's field, what the tenon calls it)
+_MORTISE = ("Mortise", (("length", "length", "length"), ("width", "width", "width"), ("depth", "depth", "height"), ("shape", "shape", "shape"), ("shape_radius", "", "shape_radius")))
 
 
 class _Generator:
@@ -1156,7 +1162,8 @@ class _Generator:
     def write_tenon(self, values, fields, level):
         """A tenon and its mortise, from before they were apart."""
         self._write_tenon("tenon", values, fields, level)
-        self._write_mortise("tenon", f"self.{values['beam']}", f"self.{values['into']}", self.index(values["into"]), level)
+        frame = f"tenon.frame_from_params_and_beam(self.{values['beam']})"
+        self._write_mortise(_MORTISE, "tenon", frame, f"self.{values['into']}", self.index(values["into"]), level)
 
     def write_single_tenon(self, values, fields, level):
         step = next(step for step, _ in self.checked.steps if step["fields"] is values)
@@ -1181,38 +1188,87 @@ class _Generator:
         w(f"self._add_feature({beam}, {name})", level)
 
     def write_mortise(self, values, fields, level):
-        """Where the tenon is, from the side of the beam it comes in at."""
+        self.write_placed_mortise("mortise", _MORTISE, "side.xaxis", "side.yaxis, side.xaxis", values, fields, level)
+
+    def write_placed_mortise(self, kind, made, along, axes, values, fields, level):
+        """Where the tenon is, from the side of the beam it comes in at; or on its own: its middle where the other beam
+        comes in, its length `along` that side, and its frame's `axes`."""
+        side, tenon = values.get("side") or "ref", None
+        index, other = self.index(values["beam"], side), relative(side)[1] or self.design["beams"][self.roles.index(values["beam"])]["faces"]
+        if values.get(FITS[kind][0]):
+            tenon, other, index, level = self.write_what_it_fits(values[FITS[kind][0]], values, level)
+        if tenon and not values.get("side"):
+            frame = self.write_moved_frame(tenon, f"self.{other}", values, fields, index, level)
+        else:
+            frame, length = "frame", self.expression(fields["length"]) if fields.get("length") else f"{tenon}.length"
+            self.write_own_frame({**values, "side": side}, fields, other, f"{along} * ({length} / 2)", axes, level)
+        self._write_mortise(made, tenon, frame, f"self.{values['beam']}", index, level, values, fields)
+
+    def write_what_it_fits(self, fitted, values, level):
+        """What is called what in the code: the step `fitted` that a mortise or notch fits; its beam; the side it comes in at; and the level."""
         w = self.write
-        tenon, its = next((step, its) for step, its in self.checked.steps if step["id"] == values["tenon"])
-        beam, into = tenon["fields"]["beam"], values["beam"]
+        step, its = next((step, its) for step, its in self.checked.steps if step["id"] == fitted)
+        beam, into = step["fields"]["beam"], values["beam"]
         if "condition" in its:
-            w(f"if {self.expression(its['condition'])}:  # as its tenon", level)
+            w(f"if {self.expression(its['condition'])}:  # as its {STEP_KINDS[step['kind']]['label'].lower()}", level)
             level += 1
-        index = self.index(into)
-        if self.design["beams"][self.roles.index(into)]["faces"] != beam:
+        index = self.index(into, values.get("side") or "ref")
+        if not values.get("side") and self.design["beams"][self.roles.index(into)]["faces"] != beam:
             self.imports.add("from compas_timber.connections.utilities import beam_ref_side_incidence")
             w(f"incidence = beam_ref_side_incidence(self.{beam}, self.{into}, ignore_ends=True)", level)
             index = "min(incidence, key=incidence.get)"
-        self._write_mortise(self.tenon_name(tenon), f"self.{beam}", f"self.{into}", index, level)
+        return self.tenon_name(step), beam, index, level
 
     def tenon_name(self, tenon):
         """What a tenon is called in the code: ``tenon``, or numbered where there are several."""
-        ids = [step["id"] for step, _ in self.checked.steps if step["kind"] == "single_tenon"]
-        return "tenon" if len(ids) == 1 else f"tenon_{ids.index(tenon['id']) + 1}"
+        ids = [step["id"] for step, _ in self.checked.steps if step["kind"] == tenon["kind"]]
+        name = STEP_KINDS[tenon["kind"]]["label"].lower()
+        return name if len(ids) == 1 else f"{name}_{ids.index(tenon['id']) + 1}"
 
-    def _write_mortise(self, tenon, beam, into, index, level):
-        self.imports.add("from compas_timber.fabrication import Mortise")
-        args = [
-            f"{tenon}.frame_from_params_and_beam({beam})",
-            into,
-            f"length={tenon}.length",
-            f"width={tenon}.width",
-            f"depth={tenon}.height",
-            f"shape={tenon}.shape",
-            f"shape_radius={tenon}.shape_radius",
-            f"ref_side_index={index}",
-        ]
-        self.write.call("mortise = ", "Mortise.from_frame_and_beam", args, level)
+    def write_moved_frame(self, tenon, beam, values, fields, index, level):
+        """The code of the frame of `tenon`, moved and turned on the side it comes in at as the step says. A length of its own is as much longer at both ends."""
+        w = self.write
+        frame = f"{tenon}.frame_from_params_and_beam({beam})"
+        moves = [(key, axis) for key, axis in (("along", "xaxis"), ("across", "yaxis")) if _not_zero(fields.get(key))]
+        turn, length = _not_zero(fields.get("rotation")), fields.get("length")
+        if not moves and not turn and not length:
+            return frame
+        if moves or turn:
+            w(f"side = self.{values['beam']}.ref_sides[{index}]", level)
+        w(f"frame = {frame}", level)
+        for key, axis in moves:
+            w(f"frame.point = frame.point + side.{axis} * {_wrap(self.expression(fields[key]))}", level)
+        if turn or length:
+            w(f"middle = frame.point - frame.yaxis * ({tenon}.length / 2)", level)
+        if turn:
+            self.imports.add("import math")
+            w(f"frame.rotate(math.radians({self.expression(fields['rotation'])}), side.normal, middle)", level)
+        if length:
+            w(f"frame.point = middle + frame.yaxis * ({self.expression(length)} / 2)", level)
+        return "frame"
+
+    def write_own_frame(self, values, fields, other, start, axes, level):
+        """``frame``: where a mortise on its own is, from where the beam `other` comes to its side. Its length goes against the y axis."""
+        self.write_side_centre(values, {key: value for key, value in fields.items() if value is not None}, level, other)
+        self.imports.add("from compas.geometry import Frame")
+        self.write(f"frame = Frame(centre + {start}, {axes})", level)
+        if _not_zero(fields.get("rotation")):
+            self.imports.add("import math")
+            self.write(f"frame.rotate(math.radians({self.expression(fields['rotation'])}), side.normal, centre)", level)
+
+    def _write_mortise(self, made, tenon, frame, into, index, level, values=None, fields=None):
+        """The mortise `made`: its class, and what it is made with. Each value is its own, or as the code `tenon` has it."""
+        name, sizes = made
+        self.imports.add(f"from compas_timber.fabrication import {name}")
+        args = [frame, into]
+        for argument, key, there in sizes:
+            if fields and fields.get(key) is not None:
+                args.append(f"{argument}={self.expression(fields[key])}")
+            elif values and values.get(key):
+                args.append(f'{argument}="{values[key]}"')
+            elif tenon:
+                args.append(f"{argument}={tenon}.{there}")
+        self.write.call("mortise = ", f"{name}.from_frame_and_beam", [*args, f"ref_side_index={index}"], level)
         self.write(f"self._add_feature({into}, mortise)", level)
 
     def lengthen_tenon(self, values, fields, level):
@@ -1315,10 +1371,10 @@ class _Generator:
         w.call("feature = ", "BirdsMouth.from_planes_and_element", ["[first, second]", beam, f"ref_side_index={self.index(values['beam'], values['side'])}"], level)
         w(f"self._add_feature({beam}, feature)", level)
 
-    def write_side_centre(self, values, fields, level):
+    def write_side_centre(self, values, fields, level, other=None):
         """``side``, the frame of the step's side, and ``centre``, its point where the other beam comes, moved as the fields say."""
         w = self.write
-        other = next(role for role in self.roles if role != values["beam"])
+        other = other or next(role for role in self.roles if role != values["beam"])
         w(f"side = {self.frame(values['beam'], values['side'])}", level)
         self.imports.add("from compas.geometry import Plane")
         w("centre = Plane.from_frame(side).closest_point(self.location)", level)
@@ -1541,6 +1597,11 @@ class _Generator:
         args = ["volume", beam, *limits, f"allow_undercut={bool(values.get('undercut'))}", f"ref_side_index={self.index(values['beam'], values['side'])}"]
         self.write.call("feature = ", "Pocket.from_volume_and_element", args, level)
         self.write(f"self._add_feature({beam}, feature)", level)
+
+
+def _not_zero(expression):
+    """Whether a number given for a move or a turn does anything."""
+    return expression is not None and expression.literal != 0
 
 
 def _lengthens(step):
