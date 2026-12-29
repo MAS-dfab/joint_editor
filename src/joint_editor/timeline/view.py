@@ -644,7 +644,7 @@ def vocabulary() -> dict[str, Any]:
         "categories": {key: {"label": label, "help": text} for key, (label, text) in CATEGORIES.items()},
         "order": {
             "categories": list(CATEGORIES),
-            "stepKinds": list(STEP_KINDS),
+            "stepKinds": [kind for kind, spec in STEP_KINDS.items() if not spec.get("hidden")],
             "topologies": list(TOPOLOGIES),
             "sides": list(LONG_SIDES),
         },

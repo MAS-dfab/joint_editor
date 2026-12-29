@@ -112,7 +112,7 @@ def _beams():
 
 #: The kinds of step: key -> label, category, help, the names of its `parts` where it is a processing in each of
 #: two beams (in `beam`, then in `into`: two nodes that share their parameters), what it makes (None, "plane", "point",
-#: "number") and its fields
+#: "number"), its fields, and whether it is `hidden`: not in the add menu, while joints that have it still work
 STEP_KINDS = {
     # ---- Geometry -------------------------------------------------------------------------
     "plane": {
@@ -502,6 +502,7 @@ STEP_KINDS = {
     "surface": {
         "label": "Free surface",
         "category": "processing",
+        "hidden": True,
         "help": "A curved surface milled into a beam's side, from one of its edges to the other: a hollow, deepest in its middle.",
         "fields": [
             Field("beam", "Apply on", "role", section="Apply on"),

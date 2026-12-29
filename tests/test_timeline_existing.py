@@ -296,3 +296,9 @@ def test_a_joint_is_shown_as_far_as_the_bar(tmp_path):
     finished = shown(2)
     assert [one == other for one, other in zip(shown(1), finished, strict=True)] == [True, False]
     assert [one == other for one, other in zip(shown(0), finished, strict=True)] == [False, False]
+
+
+def test_the_free_surface_is_in_no_menu_but_a_joint_that_has_it_still_shows_it():
+    vocabulary = view(template("scratch:T"), stock_fixture("TOPO_T"), None).state["vocabulary"]
+    assert "surface" not in vocabulary["order"]["stepKinds"]
+    assert vocabulary["stepKinds"]["surface"]["label"] == "Free surface"
