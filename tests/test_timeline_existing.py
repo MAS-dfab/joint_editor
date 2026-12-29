@@ -331,6 +331,16 @@ def test_a_plane_card_is_called_as_its_step_calls_it_where_sides_of_several_beam
     ]
 
 
+def test_each_of_three_beams_in_a_corner_can_have_a_cut_a_lap_and_a_tenon():
+    design = template("scratch:T") | {"topology": "Y", "roles": ["post", "frame_a", "frame_b"]}
+    design["beams"] = [{"faces": "frame_a"}, {"faces": "frame_b"}, {"faces": "post"}]
+    beams = tuple(BeamSpec(Line(Point(0, 0, 0), Point(*end)), 80, 80) for end in ((0, 0, 600), (0, 600, 0), (600, 0, 0)))
+
+    for beam in design["roles"]:
+        offered = offers(design, Fixture(beams=beams), beam)
+        assert [offered[kind] for kind in ("cut", "lap", "tenon")] == ["", "", ""], beam
+
+
 def test_a_lap_down_to_a_plane_names_its_planes_and_goes_back_to_a_depth():
     design = template("t_butt")
     design, _ = edited(design, "add_step", {"kind": "move", "beam": "main_beam"})

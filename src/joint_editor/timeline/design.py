@@ -76,6 +76,13 @@ def default_faces(roles, index):
     return roles[0] if index == 1 else roles[1]
 
 
+def beam_met(design, beam):
+    """The beam a new step on `beam` starts from: one whose reference side faces it, so that this side crosses it."""
+    roles = design["roles"]
+    facing = (role for role, spec in zip(roles, design["beams"], strict=True) if spec["faces"] == beam)
+    return next(facing, default_faces(roles, roles.index(beam)))
+
+
 def new_beam(design) -> tuple:
     """A beam to add to `design`: ``(role, spec)``."""
     roles = design["roles"]
@@ -143,7 +150,7 @@ def _starting_values(kind, design, position, beam=None):
     steps = design["steps"][: len(design["steps"]) if position is None else position]
     if beam is None or (kind in PAIR_KINDS and design["topology"] == "T"):
         return _values_between(kind, design, steps, a, b)
-    other = default_faces(roles, roles.index(beam))
+    other = beam_met(design, beam)
     usual = _values_between(kind, design, steps, a, b)
     if "beam" not in usual:
         return usual
@@ -212,7 +219,7 @@ def _values_between(kind, design, steps, a, b):
 def lap_down_to(design, beam, floor, start=None) -> dict:
     """The fields of a lap in `beam` down to the plane `floor`, between the sides of the other beam, as compas_timber's lap
     joints make theirs: from the side `start`, the outer one of the other beam unless given."""
-    other = default_faces(design["roles"], design["roles"].index(beam))
+    other = beam_met(design, beam)
     one, two = closing_sides(design["topology"])
     planes = {"floor": floor, "start": start or f"{other}.outer", "wall_a": f"{other}.{one}", "wall_b": f"{other}.{two}"}
     return {**planes, "depth": "", "plane": "", "width": ""}
