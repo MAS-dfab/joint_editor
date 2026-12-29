@@ -1411,6 +1411,8 @@ class _Generator:
         sizes = {key: its[1].get(key) if fields.get(key) is None else fields[key] for key in ("depth", "heel_depth", "tenon")}
         beam, height, width = f"self.{other}", "height", "width"
         if step and not values.get("side"):
+            w(f"if abs({into}.ref_sides[{index}].yaxis.dot({beam}.centerline.direction)) > 0.01:", level)
+            w('raise ValueError("A notch needs a beam that leans along this one, not across it: try it on beams at 60° or 45°")', level + 1)
             w(f"width, height = {beam}.get_dimensions_relative_to_side({step}.ref_side_index)", level)
             plane = f"{beam}.ref_sides[{step}.ref_side_index]"
         elif values.get("plane") and fields.get("strut_height"):  # nothing of the other beam

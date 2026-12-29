@@ -419,6 +419,13 @@ def test_a_notch_with_a_plane_and_height_of_its_own_needs_no_beam_that_leans():
     assert preview.beams[1].geometry.volume < preview.beams[1].blank.volume
 
 
+def test_a_notch_says_that_what_leans_across_the_beam_finds_no_place():
+    beams = (BeamSpec(Line(Point(0, 600, 350), Point(0, 0, 0)), 60, 100), BeamSpec(Line(Point(-600, 0, 0), Point(600, 0, 0)), 60, 100))
+    design, _ = edited(template("scratch:T"), "add_step", {"kind": "single_step", "beam": "main_beam"})
+    design, notch = edited(design, "add_step", {"kind": "notch", "beam": "cross_beam"})
+    assert "not across it" in _Scene(design, Fixture(beams=beams)).preview.errors[notch]
+
+
 def test_a_mortise_on_its_own_needs_its_sizes():
     design, mortise = edited(template("scratch:T"), "add_step", {"kind": "mortise", "beam": "cross_beam"})
     design, _ = edited(design, "set_step", {"id": mortise, "field": "width", "value": ""})
