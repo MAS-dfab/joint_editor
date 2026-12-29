@@ -1119,10 +1119,18 @@ class _Generator:
         w(f"self._add_feature({beam}, feature)", level)
 
     def write_tenon(self, values, fields, level):
-        self.imports.add("from compas_timber.fabrication import Mortise")
+        """A tenon and its mortise, from before they were apart."""
+        self._write_tenon("tenon", values, fields, level)
+        self._write_mortise("tenon", f"self.{values['beam']}", f"self.{values['into']}", self.index(values["into"]), level)
+
+    def write_single_tenon(self, values, fields, level):
+        step = next(step for step, _ in self.checked.steps if step["fields"] is values)
+        self._write_tenon(self.tenon_name(step), values, fields, level)
+
+    def _write_tenon(self, name, values, fields, level):
         self.imports.add("from compas_timber.fabrication import Tenon")
         w = self.write
-        beam, into = f"self.{values['beam']}", f"self.{values['into']}"
+        beam = f"self.{values['beam']}"
         args = [
             self.plane(values["plane"]),
             beam,
@@ -1134,23 +1142,48 @@ class _Generator:
             f'shape="{values.get("shape", "square")}"',
             f"ref_side_index={self.index(values['beam'])}",
         ]
-        w.call("tenon = ", "Tenon.from_plane_and_beam", args, level)
-        w(f"self._add_feature({beam}, tenon)", level)
+        w.call(f"{name} = ", "Tenon.from_plane_and_beam", args, level)
+        w(f"self._add_feature({beam}, {name})", level)
+
+    def write_mortise(self, values, fields, level):
+        """Where the tenon is, from the side of the beam it comes in at."""
+        w = self.write
+        tenon, its = next((step, its) for step, its in self.checked.steps if step["id"] == values["tenon"])
+        beam, into = tenon["fields"]["beam"], values["beam"]
+        if "condition" in its:
+            w(f"if {self.expression(its['condition'])}:  # as its tenon", level)
+            level += 1
+        index = self.index(into)
+        if self.design["beams"][self.roles.index(into)]["faces"] != beam:
+            self.imports.add("from compas_timber.connections.utilities import beam_ref_side_incidence")
+            w(f"incidence = beam_ref_side_incidence(self.{beam}, self.{into}, ignore_ends=True)", level)
+            index = "min(incidence, key=incidence.get)"
+        self._write_mortise(self.tenon_name(tenon), f"self.{beam}", f"self.{into}", index, level)
+
+    def tenon_name(self, tenon):
+        """What a tenon is called in the code: ``tenon``, or numbered where there are several."""
+        ids = [step["id"] for step, _ in self.checked.steps if step["kind"] == "single_tenon"]
+        return "tenon" if len(ids) == 1 else f"tenon_{ids.index(tenon['id']) + 1}"
+
+    def _write_mortise(self, tenon, beam, into, index, level):
+        self.imports.add("from compas_timber.fabrication import Mortise")
         args = [
-            f"tenon.frame_from_params_and_beam({beam})",
+            f"{tenon}.frame_from_params_and_beam({beam})",
             into,
-            "length=tenon.length",
-            "width=tenon.width",
-            "depth=tenon.height",
-            "shape=tenon.shape",
-            "shape_radius=tenon.shape_radius",
-            f"ref_side_index={self.index(values['into'])}",
+            f"length={tenon}.length",
+            f"width={tenon}.width",
+            f"depth={tenon}.height",
+            f"shape={tenon}.shape",
+            f"shape_radius={tenon}.shape_radius",
+            f"ref_side_index={index}",
         ]
-        w.call("mortise = ", "Mortise.from_frame_and_beam", args, level)
-        w(f"self._add_feature({into}, mortise)", level)
+        self.write.call("mortise = ", "Mortise.from_frame_and_beam", args, level)
+        self.write(f"self._add_feature({into}, mortise)", level)
 
     def lengthen_tenon(self, values, fields, level):
         self.lengthen_into(self.plane(values["plane"]), f"self.{values['beam']}", fields["height"], level)
+
+    lengthen_single_tenon = lengthen_tenon
 
     def lengthen_dovetail(self, values, fields, level):
         self.lengthen_into(self.plane(values["plane"]), f"self.{values['beam']}", fields["height"], level)

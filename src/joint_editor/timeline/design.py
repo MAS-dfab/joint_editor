@@ -150,7 +150,8 @@ def _starting_values(kind, design, position, beam=None):
     steps = design["steps"][: len(design["steps"]) if position is None else position]
     if beam is None or (kind in PAIR_KINDS and design["topology"] == "T"):
         return _values_between(kind, design, steps, a, b)
-    other = beam_met(design, beam)
+    # a pocket has room for a beam that runs along its side, not for one that this beam ends on
+    other = default_faces(roles, roles.index(beam)) if kind == "room" else beam_met(design, beam)
     usual = _values_between(kind, design, steps, a, b)
     if "beam" not in usual:
         return usual
@@ -170,6 +171,7 @@ def _values_between(kind, design, steps, a, b):
     planes, points = made("plane"), made("point")
     last_plane = planes[-1] if planes else f"{b}.ref"
     last_point = points[-1] if points else JOINT
+    tenons = [step["id"] for step in steps if step["kind"] == "single_tenon" and step["fields"]["beam"] != b]
     lengths = [p["name"] for p in design["parameters"] if p["kind"] == "length"]
     depth = lengths[0] if lengths else "20"
     side = side_of(last_plane)
@@ -199,6 +201,7 @@ def _values_between(kind, design, steps, a, b):
         "axis_anchor": {"through": JOINT, "along": f"{a}.{AXIS}", "surface": f"{b}.opp", "xaxis": f"{b}.{AXIS}"},
         "point_anchor": {"point": JOINT},
         "tenon": {"beam": a, "into": b, "plane": f"{b}.ref", "length": f"{a}.side_depth / 2", "width": f"{a}.side_width / 3", "height": f"{b}.side_depth / 2", "lengthen": True},
+        "mortise": {"beam": b, "tenon": tenons[-1] if tenons else ""},
         "dovetail": {"beam": a, "into": b, "plane": f"{b}.ref", "length": f"{a}.width", "width": f"{a}.width / 3", "height": f"{b}.side_depth / 3"},
         "step_joint": {"beam": a, "into": b, "depth": f"{b}.side_depth / 4", "heel_depth": f"{b}.side_depth / 4"},
         "birdsmouth": {"beam": b, "depth": f"{b}.side_depth / 3", "lean_a": f"90 - {point}", "lean_b": f"90 - {point}"},
@@ -207,6 +210,7 @@ def _values_between(kind, design, steps, a, b):
         "contour": {"beam": b, "length": f"{a}.side_depth", "width": f"{b}.side_width / 2", "depth": f"{b}.side_depth / 3"},
         "surface": {"beam": b, "length": f"{a}.side_depth * 2", "depth": f"{b}.side_depth / 3"},
     }
+    starts["single_tenon"] = {key: value for key, value in starts["tenon"].items() if key != "into"}
     # A slot's plane has to look the right way for Slot.from_plane_and_beam: for the first beam that is the far side.
     if a == design["roles"][0]:
         starts["slot"]["plane"] = f"{a}.opp"
@@ -496,6 +500,14 @@ def _check_step(step, roles, result, taken):
             unknown = [role for role in value if role not in roles]
             if unknown:
                 raise ExpressionError(f"{label}: there is no beam {unknown[0]!r}")
+        elif type_ == "tenon":
+            tenons = {step["id"]: step["fields"]["beam"] for step, _ in result.steps if step["kind"] == "single_tenon"}
+            if not tenons:
+                raise ExpressionError("A mortise needs a tenon before it: add one to the beam that goes in")
+            if tenons.get(value) == values["beam"] or set(tenons.values()) == {values["beam"]}:
+                raise ExpressionError(f"The tenon is on {values['beam']} itself: its mortise goes in another beam")
+            if value not in tenons:
+                raise ExpressionError(f"{label}: choose a tenon made before this step")
         elif type_ == "side":
             if value not in LONG_SIDES:
                 raise ExpressionError(f"{label}: choose a side")

@@ -284,6 +284,7 @@ class _Scene:
         found = {}
         for step, expressions in self.generated.checked.steps:
             names = [value[1:] for value in step["fields"].values() if isinstance(value, str) and value.startswith("@")]
+            names += [one["label"] for one in self.design["steps"] if step["kind"] == "mortise" and one["id"] == step["fields"]["tenon"]]
             for expression in expressions.values():
                 names.extend(sorted(expression.parameters))
             found[step["id"]] = list(dict.fromkeys(names))

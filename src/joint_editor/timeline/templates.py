@@ -92,16 +92,16 @@ def tenon_mortise():
     _step(design, "cut", "Cut main beam", beam="main_beam", plane="cross_beam.ref", keep="rest")
     _step(
         design,
-        "tenon",
-        "Tenon and mortise",
+        "single_tenon",
+        "Tenon",
         beam="main_beam",
-        into="cross_beam",
         plane="cross_beam.ref",
         height="tenon_length",
         width="main_beam.side_width / 3",
         length="main_beam.side_depth * 2 / 3",
         lengthen=True,
     )
+    _step(design, "mortise", "Mortise", beam="cross_beam", tenon=design["steps"][-1]["id"])
     return design
 
 

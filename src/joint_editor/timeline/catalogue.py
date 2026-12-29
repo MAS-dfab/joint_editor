@@ -81,6 +81,7 @@ class Field(NamedTuple):
     - ``direction``: an axis (as below), or the moved plane's own normal,
     - ``axis``: a beam's axis, a world axis, or a side's or plane's normal,
     - ``corners``: points, ``(x, y), (x, y), (x, y)``, `count` of them, each number an expression (a point can have four); or empty,
+    - ``tenon``: the id of a tenon made before,
     - ``expression``, ``bool``, ``choice`` (one of `options`).
 
     A field with `instead_of` is another way to draw the step, for the few joints that need it: the page shows it only
@@ -395,10 +396,37 @@ STEP_KINDS = {
             Field("diameter", "Diameter", "expression", section="Size", unit="mm"),
         ],
     },
+    "single_tenon": {
+        "label": "Tenon",
+        "category": "processing",
+        "help": "A tenon on a beam's end, from a shoulder plane. Each beam it goes into needs a mortise.",
+        "fields": [
+            Field("beam", "Apply on", "role", section="Apply on"),
+            Field("plane", "Shoulder", "plane", section="Where", help="Where the tenon starts: usually the other beam's side"),
+            Field("height", "Goes in by", "expression", section="Size", unit="mm", help="How far the tenon stands out past the shoulder; through a beam, or through two, if it is long enough"),
+            Field("length", "Length", "expression", section="Size", unit="mm", help="Its long side, seen from the end of the beam"),
+            Field("width", "Width", "expression", section="Size", unit="mm", help="Its short side, seen from the end of the beam"),
+            Field("offset", "Offset across", "expression", "0", section="Options", unit="mm"),
+            Field("rotation", "Rotation", "expression", "0", section="Options", unit="°"),
+            Field("shape", "Shape", "choice", "round", section="Options", options=(("round", "Round"), ("square", "Square"), ("automatic", "Automatic"))),
+            Field("lengthen", "Lengthen the beam as far as it needs", "bool", False, section="Options", help="Wood for the tenon, where the beam ends before the other one's side"),
+        ],
+    },
+    "mortise": {
+        "label": "Mortise",
+        "category": "processing",
+        "help": "The place for a tenon in a beam it goes into: where the tenon is, and as big. A tenon through two beams has one in each.",
+        "fields": [
+            Field("beam", "Apply on", "role", section="Apply on"),
+            Field("tenon", "Fits", "tenon", section="Fits", help="The tenon it is for: its place and sizes come from there"),
+        ],
+    },
+    # Both on one card, as joints from before they were apart have it
     "tenon": {
         "label": "Tenon & mortise",
         "parts": ("Tenon", "Mortise"),
         "category": "processing",
+        "hidden": True,
         "help": "A tenon on one beam's end, from a shoulder plane, and the mortise it fits in the other beam.",
         "fields": [
             Field("beam", "Tenon on", "role", section="Apply on"),
@@ -601,6 +629,7 @@ FEATURE_KINDS = tuple(kind for kind, spec in STEP_KINDS.items() if spec["categor
 #: Processings that lengthen their beam as far as they need: there is a ``lengthen_<kind>`` in the codegen
 LENGTHENING_KINDS = (
     "double_cut",
+    "single_tenon",
     "tenon",
     "dovetail",
     "step_joint",
@@ -613,6 +642,7 @@ END_KINDS = (
     "cut",
     "double_cut",
     "slot",
+    "single_tenon",
     "tenon",
     "dovetail",
     "step_joint",
@@ -631,6 +661,7 @@ PAIR_KINDS = (
 NAMES = {
     "side": "ref_side_index",
     "lap.width": "length",
+    "single_tenon.offset": "start_y",
     "tenon.offset": "start_y",
     "dovetail.offset": "start_y",
     "dovetail.radius": "shape_radius",

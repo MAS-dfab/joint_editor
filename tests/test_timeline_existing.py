@@ -341,6 +341,33 @@ def test_each_of_three_beams_in_a_corner_can_have_a_cut_a_lap_and_a_tenon():
         assert [offered[kind] for kind in ("cut", "lap", "tenon")] == ["", "", ""], beam
 
 
+def test_a_tenon_through_two_beams_has_a_mortise_in_each():
+    design = template("scratch:T") | {"topology": "Y", "roles": ["post", "frame_a", "frame_b"]}
+    design["beams"] = [{"faces": "frame_a"}, {"faces": "frame_b"}, {"faces": "post"}]
+    beams = tuple(BeamSpec(Line(Point(0, 0, 0), Point(*end)), 80, 80) for end in ((0, 0, 600), (0, 600, 0), (600, 0, 0)))
+    fixture = Fixture(beams=beams)
+    assert "needs a tenon" in offers(design, fixture, "frame_a")["mortise"]
+
+    design, tenon = edited(design, "add_step", {"kind": "single_tenon", "beam": "post"})
+    design, _ = edited(design, "set_step", {"id": tenon, "field": "height", "value": "frame_b.side_depth"})
+    assert "on post itself" in offers(design, fixture, "post")["mortise"]
+    for beam in ("frame_b", "frame_a"):
+        assert offers(design, fixture, beam)["mortise"] == ""
+        design, _ = edited(design, "add_step", {"kind": "mortise", "beam": beam})
+    preview = _Scene(design, fixture).preview
+
+    assert not preview.errors
+    assert not preview.error
+    made = [[type(feature).__name__ for feature in beam.features] for beam in preview.beams]
+    assert made == [["Tenon"], ["Mortise"], ["Mortise"]]
+    top = 40  # both mortises are as deep as the tenon is long, from the frames' upper side
+    assert [mortise.depth for beam in preview.beams[1:] for mortise in beam.features] == [80, 80]
+    for beam in preview.beams[1:]:
+        side = beam.ref_sides[beam.features[0].ref_side_index]
+        assert side.normal.z == pytest.approx(1)
+        assert side.point.z == pytest.approx(top)
+
+
 def test_a_lap_down_to_a_plane_names_its_planes_and_goes_back_to_a_depth():
     design = template("t_butt")
     design, _ = edited(design, "add_step", {"kind": "move", "beam": "main_beam"})

@@ -76,6 +76,24 @@
               </button>
             </div>
 
+            <template v-else-if="field.type === 'tenon'">
+              <span class="jd-field-label" :title="field.help">{{ field.name }}</span>
+              <div class="jd-segments" role="radiogroup" :aria-label="field.label" :title="field.help">
+                <button
+                  v-for="tenon in tenons"
+                  :key="tenon.id"
+                  type="button"
+                  role="radio"
+                  :aria-checked="tenon.id === value(field)"
+                  :class="{ 'jd-picked': tenon.id === value(field) }"
+                  @click="tenon.id !== value(field) && set(field.key, tenon.id)"
+                >
+                  <span class="jd-swatch" :style="{ background: roleColor(String(tenon.fields.beam)) }" />
+                  {{ tenon.label }}
+                </button>
+              </div>
+            </template>
+
             <div v-else-if="field.type === 'side'" class="jd-field">
               <span :title="field.help">{{ field.name }}</span>
               <SidePicker :model-value="String(value(field))" :beam="beam" :step-id="step.id" :field="field.key" @pick="set(field.key, $event)" />
@@ -175,6 +193,8 @@ const index = computed(() => state.value?.design.steps.findIndex((s) => s.id ===
 const kind = computed(() => (step.value ? state.value?.vocabulary.stepKinds[step.value.kind] : undefined));
 const partBeam = computed(() => String(step.value?.fields[state.value?.part ? "into" : "beam"] ?? ""));
 const beam = computed(() => String(step.value?.fields.beam ?? ""));
+/** The tenons a mortise can be for: those made before it. */
+const tenons = computed(() => state.value?.design.steps.slice(0, index.value).filter((one) => one.kind === "single_tenon") ?? []);
 const error = computed(() => (step.value ? state.value?.errors[step.value.id] : undefined));
 
 const note = computed(() => {
