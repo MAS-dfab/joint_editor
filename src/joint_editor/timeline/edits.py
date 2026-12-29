@@ -20,6 +20,7 @@ from joint_editor.timeline.design import PAIR
 from joint_editor.timeline.design import PARAMETER_KINDS
 from joint_editor.timeline.design import REFERENCE_KINDS
 from joint_editor.timeline.design import TOPOLOGIES
+from joint_editor.timeline.design import goes_down_to
 from joint_editor.timeline.design import lap_down_to
 from joint_editor.timeline.design import lap_left_open
 from joint_editor.timeline.design import new_beam
@@ -138,11 +139,10 @@ def _add_step(design: dict, data: dict, selected: str | None) -> str:
     else:
         position = len(steps)
     step = new_step(data["kind"], design, position, data.get("beam"))
-    if step["kind"] == "lap":
-        beam = step["fields"]["beam"]
-        half = lap_left_open(design, beam, steps[:position])
-        if half is not None:  # the lap that goes with the one there
-            step["fields"].update(lap_down_to(design, beam, half["fields"]["floor"], steps[:position]))
+    if step["kind"] in catalogue.DOWN_TO:
+        half = lap_left_open(design, step["fields"]["beam"], steps[:position])
+        if half is not None:  # the one that goes with the one there
+            step["fields"].update(lap_down_to(design, step, goes_down_to(half), steps[:position]))
     steps.insert(position, step)
     return step["id"]
 
@@ -160,7 +160,7 @@ def _change_beam(design: dict, step: dict, field: str, value: str) -> None:
     beam = value if field == "beam" else before
     old = new_step(step["kind"], design, position, owner)["fields"]
     new = new_step(step["kind"], design, position, beam)["fields"]
-    known = old.get("beam") == owner and new.get("beam") == beam
+    known = old.get("beam") == owner and new.get("beam") == beam and not goes_down_to(step)
     names = {before: value, value: before}
     either = re.compile(rf"\b({re.escape(before)}|{re.escape(value)})\b")
     for key, now in fields.items():
@@ -201,17 +201,17 @@ def _set_step(design: dict, data: dict, _selected: str | None) -> None:
             rename_references(design, step["fields"]["name"], value)
         if field in ("beam", "into", "other") and value in design["roles"]:
             _change_beam(design, step, field, value)
-        if step["kind"] == "lap" and field == "floor" and bool(value) != bool(step["fields"]["floor"]):
+        if field == catalogue.DOWN_TO.get(step["kind"]) and bool(value) != bool(goes_down_to(step)):
             # to a lap down to a plane, with what else that needs, and back to one with a depth
             beam = step["fields"]["beam"]
             position = _index(design, step["id"])
             if value:
-                step["fields"].update(lap_down_to(design, beam, value, design["steps"][:position]))
+                step["fields"].update(lap_down_to(design, step, value, design["steps"][:position]))
             else:
-                step["fields"].update(new_step("lap", design, position, beam)["fields"])
-        if step["kind"] == "lap" and field == "way":
+                step["fields"].update(new_step(step["kind"], design, position, beam)["fields"])
+        if step["kind"] in catalogue.DOWN_TO and field == "way":
             step["fields"]["start"] = ""  # it starts from the beam's side that faces that way
-        if step["kind"] == "lap" and field == "other":
+        if step["kind"] in catalogue.DOWN_TO and field == "other":
             step["fields"].update(wall_a="", wall_b="")  # the sides of that beam
         step["fields"][field] = value
     else:

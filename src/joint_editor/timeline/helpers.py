@@ -44,6 +44,17 @@ LAP_BESIDE = '''
         return lap
 '''
 
+#: What it gets too, where that is milled as a pocket
+POCKET_BESIDE = '''
+    def _pocket_beside(self, floor, wall_a, wall_b, beam, **options):
+        """The wood that `_lap_beside` takes, as a Pocket."""
+        feature = self._lap_beside(floor, wall_a, wall_b, beam, **options)
+        if isinstance(feature, LapProxy):
+            volume = feature.volume.transformed(beam.modeltransformation)
+            return Pocket.from_volume_and_element(volume, beam, ref_side_index=feature.ref_side_index)
+        return feature
+'''
+
 #: What a joint with a pocket drawn on the crossing gets as a method
 ON_CROSSING = '''
     def _box_on_crossing(self, face, depth, first, corner, last):

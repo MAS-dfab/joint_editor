@@ -29,6 +29,7 @@ from joint_editor.timeline.catalogue import SIDES
 from joint_editor.timeline.catalogue import STEP_KINDS
 from joint_editor.timeline.catalogue import WORLD_DIRECTIONS
 from joint_editor.timeline.catalogue import Field
+from joint_editor.timeline.catalogue import DOWN_TO
 from joint_editor.timeline.catalogue import closing_sides
 from joint_editor.timeline.catalogue import makes
 from joint_editor.timeline.catalogue import relative
@@ -256,15 +257,22 @@ def lap_between(design, fields) -> dict:
     return {"other": other, **{key: fields.get(key) or f"{other}.{seen_from(design, other, side, beam)}" for key, side in walls}}
 
 
-def lap_down_to(design, beam, floor, steps) -> dict:
-    """The fields of a lap in `beam` down to the plane `floor`, after `steps`: the half that a lap there leaves, on the other
-    side of the same plane, or else what the plane's normal points to."""
-    empty = {"side": "ref", **dict.fromkeys(("depth", "plane", "width", "start", "wall_a", "wall_b"), "")}
+def goes_down_to(step) -> str:
+    """The plane a lap or pocket goes down to, or "": it has a depth, or is something else."""
+    return step["fields"].get(DOWN_TO.get(step["kind"])) or ""
+
+
+def lap_down_to(design, step, floor, steps) -> dict:
+    """The fields of the lap or pocket `step` down to the plane `floor`, after `steps`: the half that one there leaves, on
+    the other side of the same plane, or else what the plane's normal points to."""
+    beam, key = step["fields"]["beam"], DOWN_TO[step["kind"]]
+    replaced = next(field.instead_of for field in STEP_KINDS[step["kind"]]["fields"] if field.key == key)
+    empty = {**dict.fromkeys((*replaced, "start", "wall_a", "wall_b"), ""), "side": "ref", key: floor}
     half = lap_left_open(design, beam, steps, floor)
     if half is None:
-        return {**empty, "floor": floor, "other": _lapped_with(design, beam, floor, steps), "way": "along"}
+        return {**empty, "other": step["fields"].get("other") or _lapped_with(design, beam, floor, steps), "way": "along"}
     fields, other = half["fields"], half["fields"]["beam"]
-    found = {**empty, "floor": floor, "other": other, "way": {"along": "opposite", "opposite": "along"}.get(fields.get("way"), "")}
+    found = {**empty, "other": other, "way": {"along": "opposite", "opposite": "along"}.get(fields.get("way"), "")}
     if not found["way"]:  # drawn between the beams' outer sides, not from the plane: the two beams change places
         names = {beam: other, other: beam}
         found["start"] = re.sub(r"^\w+", lambda role: names.get(role[0], role[0]), fields["start"])
@@ -272,10 +280,10 @@ def lap_down_to(design, beam, floor, steps) -> dict:
 
 
 def lap_left_open(design, beam, steps, floor=None):
-    """The lap in `steps` (down to `floor`, if given) that `beam` goes into and has no lap for yet, or None."""
-    laps = [step for step in steps if step["kind"] == "lap" and step["fields"].get("floor") and floor in (None, step["fields"]["floor"])]
-    own = {step["fields"]["floor"] for step in laps if step["fields"]["beam"] == beam}
-    return next((step for step in laps if step["fields"]["floor"] not in own and lap_between(design, step["fields"])["other"] == beam), None)
+    """The lap or pocket in `steps` (down to `floor`, if given) that `beam` goes into and has none for yet, or None."""
+    laps = [step for step in steps if goes_down_to(step) and floor in (None, goes_down_to(step))]
+    own = {goes_down_to(step) for step in laps if step["fields"]["beam"] == beam}
+    return next((step for step in laps if goes_down_to(step) not in own and lap_between(design, step["fields"])["other"] == beam), None)
 
 
 def _lapped_with(design, beam, floor, steps) -> str:
@@ -625,12 +633,14 @@ def _check_kind(kind, values):
         raise ExpressionError("The tenon and the mortise go on two different beams")
     elif kind in ("dovetail", "step_joint", "ridge_lap") and values.get("beam") == values.get("into"):
         raise ExpressionError("Choose two different beams")
-    if kind == "lap":
-        if values.get("floor") and not values.get("way") and not values.get("start"):
+    if kind in DOWN_TO:
+        beside = values.get(DOWN_TO[kind])
+        if beside and not values.get("way") and not (kind == "lap" and values.get("start")):
             raise ExpressionError("Take away: choose which side of the plane goes")
-        if values.get("floor") and values.get("other") == values["beam"]:
+        if beside and values.get("other") == values["beam"]:
             raise ExpressionError("The lap is with another beam: choose two different ones")
-        for key, label in (("wall_a", "First wall"), ("wall_b", "Second wall")) if values.get("floor") else (("plane", "From plane"),):
+        walls = (("wall_a", "First wall"), ("wall_b", "Second wall")) if beside else (("plane", "From plane"),) if kind == "lap" else ()
+        for key, label in walls:
             if runs_along(values.get(key), values["beam"]):
                 raise ExpressionError(f"The lap's edge has to cross {values['beam']}, and its own side runs along it: choose a side of the other beam for {label}")
     if kind == "step_joint" and values.get("shape") == "double" and str(values.get("tenon", "0")).strip() != "0":

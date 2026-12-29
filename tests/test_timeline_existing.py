@@ -428,8 +428,18 @@ def test_two_laps_share_a_plane_and_each_takes_a_side_of_it():
     assert generate(back).source == generate(design).source
 
 
-@pytest.mark.parametrize(("slope", "tilt", "made"), [(0, 0, "Lap"), (15, 0, "Pocket"), (0, 10, "Pocket")])
-def test_laps_beside_a_plane_fit_as_the_machine_cuts_them(slope, tilt, made):
+@pytest.mark.parametrize(
+    ("kinds", "slope", "tilt", "made"),
+    [
+        (("lap", "lap"), 0, 0, ["Lap", "Lap"]),
+        (("lap", "lap"), 15, 0, ["Pocket", "Pocket"]),
+        (("lap", "lap"), 0, 10, ["Pocket", "Pocket"]),
+        (("room", "room"), 0, 0, ["Pocket", "Pocket"]),
+        (("room", "room"), 15, 10, ["Pocket", "Pocket"]),
+        (("lap", "room"), 0, 0, ["Lap", "Pocket"]),
+    ],
+)
+def test_laps_and_pockets_beside_a_plane_fit_as_the_machine_cuts_them(kinds, slope, tilt, made):
     """compas_timber draws a Lap's planes, so what its numbers cut is worked out here."""
     design = template("scratch:T")
     design, _ = edited(design, "add_step", {"kind": "extend", "beam": "main_beam"})
@@ -438,28 +448,40 @@ def test_laps_beside_a_plane_fit_as_the_machine_cuts_them(slope, tilt, made):
     design["steps"][-1]["fields"].update(name="middle", base="main_beam.front", distance="30")
     design, _ = edited(design, "add_step", {"kind": "rotate", "beam": "main_beam"})
     design["steps"][-1]["fields"].update(name="lap_floor", base="@middle", angle=str(tilt), axis="main_beam.axis")
-    design, lap = edited(design, "add_step", {"kind": "lap", "beam": "main_beam"})
-    design, _ = edited(design, "set_step", {"id": lap, "field": "floor", "value": "@lap_floor"})
-    design, _ = edited(design, "add_step", {"kind": "lap", "beam": "cross_beam"})
+    design, lap = edited(design, "add_step", {"kind": kinds[0], "beam": "main_beam"})
+    field = {"lap": "floor", "room": "plane"}[kinds[0]]
+    design, _ = edited(design, "set_step", {"id": lap, "field": field, "value": "@lap_floor"})
+    design, _ = edited(design, "add_step", {"kind": kinds[1], "beam": "cross_beam"})
+    assert [step["fields"]["way"] for step in design["steps"][-2:]] == ["along", "opposite"]
     rise = 600 * math.tan(math.radians(slope))
     axes = (Line(Point(0, 600, rise), Point(0, 0, 0)), Line(Point(-600, 0, 0), Point(600, 0, 0)))
     beams = tuple(BeamSpec(axis, 60, 80) for axis in axes)
     preview = _Scene(design, Fixture(beams=beams)).preview
 
     assert not preview.errors
-    kinds, left, taken = [], [], []
+    cut_as, left, taken = [], [], []
     for beam in preview.beams:
         (feature,) = beam.features
         feature = feature.unproxified() if hasattr(feature, "unproxified") else feature
-        kinds.append(type(feature).__name__)
+        cut_as.append(type(feature).__name__)
         whole = beam.compute_elementgeometry(include_features=False)
         cut = feature.apply(whole, beam)
         left.append(cut.transformed(beam.modeltransformation))
         taken.append((whole - cut)[0].transformed(beam.modeltransformation))
-    assert made in kinds
+    assert cut_as == made
     # where both beams were, each point is left in one of them: never in both, never in none
     for one, other in (left, taken):
         assert sum(abs(both.volume) for both in one & other) == pytest.approx(0, abs=1)
+
+
+def test_a_pocket_goes_back_from_a_plane_to_a_depth():
+    design = template("scratch:T")
+    design, _ = edited(design, "add_step", {"kind": "move", "beam": "main_beam"})
+    design, pocket = edited(design, "add_step", {"kind": "room", "beam": "cross_beam"})
+    beside, _ = edited(design, "set_step", {"id": pocket, "field": "plane", "value": "@plane_1"})
+    assert "_pocket_beside" in generate(beside).source
+    back, _ = edited(beside, "set_step", {"id": pocket, "field": "plane", "value": ""})
+    assert generate(back).source == generate(design).source
 
 
 def test_a_lap_down_to_a_plane_names_its_planes_and_goes_back_to_a_depth():

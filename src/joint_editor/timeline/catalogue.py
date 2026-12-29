@@ -120,6 +120,26 @@ def _name(section="Result"):
     return Field("name", "Name in the code", "name", section=section, help="The property the joint gets; later steps use it by this name")
 
 
+def _beside(plane):
+    """Which side of the plane in the field `plane` goes, and the other planes of a lap or pocket drawn from it."""
+    found = {"only_with": plane, "found": True}
+    return (
+        Field(
+            "way",
+            "Take away",
+            "choice",
+            "",
+            section="Size",
+            help="Which side of the plane goes: the one its normal (the arrow in the view) points to, or the opposite one",
+            options=(("along", "↑ along normal"), ("opposite", "↓ opposite")),
+            **found,
+        ),
+        Field("start", "Top", "plane", "", section="Six planes", help="All wood between this and the plane goes", **found),
+        Field("wall_a", "First wall", "plane", "", section="Six planes", help="One edge of the lap", **found),
+        Field("wall_b", "Second wall", "plane", "", section="Six planes", help="Its other edge, parallel to the first", **found),
+    )
+
+
 def _role():
     return Field("anchor_role", "Role", "tag", section="Anchor", help="What a fastener picks it by, e.g. front_face: fastener_anchors.with_role(...)")
 
@@ -339,20 +359,7 @@ STEP_KINDS = {
                 help="Instead of a depth: the plane the lap goes down to. A lap in the other beam on the other side of the same plane fits this one",
                 instead_of=("depth", "side", "plane", "width"),
             ),
-            Field(
-                "way",
-                "Take away",
-                "choice",
-                "",
-                section="Size",
-                help="Which side of the plane goes: the one its normal (the arrow in the view) points to, or the opposite one",
-                options=(("along", "↑ along normal"), ("opposite", "↓ opposite")),
-                only_with="floor",
-                found=True,
-            ),
-            Field("start", "Top", "plane", "", section="Six planes", help="All wood between this and the plane goes", only_with="floor", found=True),
-            Field("wall_a", "First wall", "plane", "", section="Six planes", help="One edge of the lap", only_with="floor", found=True),
-            Field("wall_b", "Second wall", "plane", "", section="Six planes", help="Its other edge, parallel to the first", only_with="floor", found=True),
+            *_beside("floor"),
             Field("side", "Into side", "side", "ref", section="More"),
             Field("plane", "From plane", "plane", section="More", help="One edge of the lap; it is as wide as Width, back against the plane's normal"),
             Field("width", "Width", "expression", section="More", unit="mm"),
@@ -367,6 +374,16 @@ STEP_KINDS = {
             Field("other", "Room for", "role", section="Apply on"),
             Field("side", "Starting face", "side", "ref", section="Apply on"),
             Field("depth", "Depth", "expression", section="Size", unit="mm", help="How deep it goes in from the starting face"),
+            Field(
+                "plane",
+                "Plane",
+                "plane",
+                "",
+                section="Size",
+                help="Instead of a depth: the plane the pocket goes down to. A pocket or lap in the other beam on the other side of the same plane fits this one",
+                instead_of=("side", "depth", "corners", "floor", "inclination", "slope", "undercut"),
+            ),
+            *_beside("plane"),
             Field(
                 "corners",
                 "Corners",
@@ -670,6 +687,8 @@ END_KINDS = (
     "ridge_lap",
     "scarf",
 )
+#: Processings that can go down to a plane made before, on one side of it: kind -> the field that names the plane
+DOWN_TO = {"lap": "floor", "room": "plane"}
 #: Processings shaping an end that meets the other beam, in both: where beams make a T there is one way round
 PAIR_KINDS = (
     "dovetail",

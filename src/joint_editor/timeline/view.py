@@ -44,6 +44,7 @@ from joint_editor.timeline.design import STEP_KINDS
 from joint_editor.timeline.design import TOPOLOGIES
 from joint_editor.timeline.design import base_of
 from joint_editor.timeline.design import beam_met
+from joint_editor.timeline.design import goes_down_to
 from joint_editor.timeline.design import lap_between
 from joint_editor.timeline.design import references
 from joint_editor.timeline.design import seen_from
@@ -155,8 +156,8 @@ def _in_words(ref: str) -> str:
 
 
 def _is_box(step: dict) -> bool:
-    """Whether it is a lap down to a floor. Its panel names its six planes: sides, or planes with a card already."""
-    return step["kind"] == "lap" and bool(step["fields"].get("floor"))
+    """Whether it is a lap or pocket down to a plane. Its panel names its six planes: sides, or planes with a card already."""
+    return bool(goes_down_to(step))
 
 
 def _as_plane(found: Any) -> Plane:
@@ -500,13 +501,13 @@ class _Scene:
 
         top = step["fields"]["start"] or (found and own(found))
         rows = {
-            "floor": [step["fields"]["floor"]],
+            "floor": [goes_down_to(step)],
             "top": [top] if top else [],
             "walls": [between["wall_a"], between["wall_b"]],
             "ends": [own(side) for side in ends],
         }
         others = [one for one in steps if one is not step and _is_box(one)]
-        shared = [one["label"] for one in others if one["fields"]["floor"] == step["fields"]["floor"]]
+        shared = [one["label"] for one in others if goes_down_to(one) == goes_down_to(step)]
         notes = {"floor": f"shared with {', '.join(shared)}" if shared else ""}
         return [
             {"what": what, "planes": [[ref, self._ref_words(ref)] for ref in refs], "note": notes.get(what, "")}
@@ -519,7 +520,7 @@ class _Scene:
 
     def _top_found(self, step: dict) -> str | None:
         """The side of its own beam a lap beside a plane starts from: the one that faces the way it takes."""
-        beam, floor = step["fields"]["beam"], self._resolve(step["fields"]["floor"])
+        beam, floor = step["fields"]["beam"], self._resolve(goes_down_to(step))
         if beam not in self.design["roles"] or not isinstance(floor, Plane):
             return None
         way = -floor.normal if step["fields"].get("way") == "opposite" else floor.normal
@@ -535,7 +536,7 @@ class _Scene:
         if step is None:
             return None
         fields = step["fields"]
-        way, floor, start = fields.get("way", ""), self._resolve(fields["floor"]), self._resolve(fields["start"])
+        way, floor, start = fields.get("way", ""), self._resolve(goes_down_to(step)), self._resolve(fields["start"])
         if not way and isinstance(floor, Plane) and isinstance(start, Plane):
             up = floor.normal.dot(start.closest_point(self.location) - floor.closest_point(self.location))
             way = "along" if up > 0 else "opposite"

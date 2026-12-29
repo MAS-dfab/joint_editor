@@ -37,6 +37,7 @@ from joint_editor.timeline.expressions import ExpressionError
 from joint_editor.timeline.helpers import LAP_BESIDE
 from joint_editor.timeline.helpers import LAP_DOWN_TO
 from joint_editor.timeline.helpers import ON_CROSSING
+from joint_editor.timeline.helpers import POCKET_BESIDE
 from joint_editor.timeline.helpers import SWEEPING
 from joint_editor.timeline.helpers import SWEPT_CONTOUR
 from joint_editor.timeline.helpers import SWEPT_FLOOR
@@ -143,6 +144,7 @@ class _Generator:
         self.sweeps = set()  # what is swept about an axis: "outline", "wall" (the helpers)
         self.laps_down = False  # whether a lap goes down to a plane (the helper)
         self.laps_beside = False  # whether a plane's normal says which side of it a lap takes (the helper)
+        self.pockets_beside = False  # the same for a pocket (the helper)
         self.keeps_rest = False  # whether a cut keeps the rest of its beam (the helper)
         self.faces_rest = False  # whether a double cut keeps the rest of its beam (the helper)
         self.turns_planes = False  # whether a double cut turns its planes (the helper)
@@ -960,6 +962,8 @@ class _Generator:
         if self.laps_beside:
             self.imports.add("from compas_timber.connections.utilities import beam_ref_side_incidence_with_vector")
             self.write_text(LAP_BESIDE)
+        if self.pockets_beside:
+            self.write_text(POCKET_BESIDE)
         if self.keeps_rest:
             self.imports.add("from compas.geometry import Plane")
             w()
@@ -1462,21 +1466,28 @@ class _Generator:
         values = {**values, **lap_between(self.design, values)}
         role, start = values["beam"], side_of(values.get("start") or "")
         if values.get("way"):
-            self.laps_beside = True
-            args = [*(self.plane(values[key]) for key in ("floor", "wall_a", "wall_b")), f"self.{role}"]
-            args += ["opposite=True"] if values["way"] == "opposite" else []
-            args += [f"start={self.plane(values['start'])}"] if values.get("start") else []
-            self.write.call("feature = ", "self._lap_beside", args, level)
-            self.write(f"self._add_feature(self.{role}, feature)", level)
-            return
+            return self.write_beside("_lap_beside", values["floor"], values, level)
         # it is milled from its beam's own outer side, if it starts there, or else from the opposite one
         index = self.index(role, "outer") if start and start[0] == role else f"({self.index(role, 'outer')} + 2) % 4"
         args = [*(self.plane(values[key]) for key in ("floor", "start", "wall_a", "wall_b")), f"self.{role}", index]
         self.write.call("feature = ", "self._lap_down_to", args, level)
         self.write(f"self._add_feature(self.{role}, feature)", level)
 
+    def write_beside(self, method, floor, values, level):
+        """A lap or pocket on one side of a plane (the helpers)."""
+        self.laps_down = self.laps_beside = True
+        role, between = values["beam"], lap_between(self.design, values)
+        args = [self.plane(floor), self.plane(between["wall_a"]), self.plane(between["wall_b"]), f"self.{role}"]
+        args += ["opposite=True"] if values["way"] == "opposite" else []
+        args += [f"start={self.plane(values['start'])}"] if values.get("start") else []
+        self.write.call("feature = ", f"self.{method}", args, level)
+        self.write(f"self._add_feature(self.{role}, feature)", level)
+
     def write_room(self, values, fields, level):
         """A pocket where the other beam sits, from the planes of both beams' sides, as compas_timber's butt joint makes its own."""
+        if values.get("plane"):
+            self.pockets_beside = True
+            return self.write_beside("_pocket_beside", values["plane"], values, level)
         beam, other = f"self.{values['beam']}", f"self.{values['other']}"
         side = self.index(values["beam"], values["side"])
         if fields.get("corners") is not None:

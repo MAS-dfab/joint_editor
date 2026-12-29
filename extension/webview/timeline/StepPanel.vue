@@ -253,7 +253,7 @@ const sections = computed(() => {
 /** The sections that open with a click, and what to click. */
 const FOLDED: Record<string, string> = { More: "more", "Six planes": "change" };
 
-/** The selected lap, if it goes down to a plane: its panel is in plain words. */
+/** The selected lap or pocket, if it goes down to a plane: its panel is in plain words. */
 const lap = computed(() => (step.value ? state.value?.lap : null));
 
 /** The plane a lap finds itself, where none is chosen for the field. */
@@ -267,7 +267,7 @@ const calm = computed(() => kind.value?.category === "geometry" && kind.value.fi
 
 /** What a field is called: as in the code, or where the panel is calm, as one would ask for it. */
 function asked(field: FieldSpec) {
-  if (lap.value) return field.key === "beam" ? "in beam" : field.label.toLowerCase();
+  if (lap.value) return { beam: "in beam", other: "with beam" }[field.key] ?? field.label.toLowerCase();
   if (!calm.value) return field.name;
   const along = field.key === "distance" ? String(step.value?.fields.along) : "";
   return { "-normal": "into the beam by", normal: "out of the beam by" }[along] ?? field.label.toLowerCase();
