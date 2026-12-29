@@ -1356,6 +1356,7 @@ html .je-toolbar .je-segment[aria-pressed="true"] {
   min-width: 0;
 }
 
+.jd-field > span > .jd-slash,
 .jd-setting-what .jd-slash {
   margin-left: 8px;
   font-size: 11px;
