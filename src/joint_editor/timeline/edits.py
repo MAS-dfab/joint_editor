@@ -21,6 +21,7 @@ from joint_editor.timeline.design import PARAMETER_KINDS
 from joint_editor.timeline.design import REFERENCE_KINDS
 from joint_editor.timeline.design import TOPOLOGIES
 from joint_editor.timeline.design import lap_down_to
+from joint_editor.timeline.design import lap_left_open
 from joint_editor.timeline.design import new_beam
 from joint_editor.timeline.design import new_parameter
 from joint_editor.timeline.design import new_step
@@ -137,6 +138,11 @@ def _add_step(design: dict, data: dict, selected: str | None) -> str:
     else:
         position = len(steps)
     step = new_step(data["kind"], design, position, data.get("beam"))
+    if step["kind"] == "lap":
+        beam = step["fields"]["beam"]
+        half = lap_left_open(design, beam, steps[:position])
+        if half is not None:  # the lap that goes with the one there
+            step["fields"].update(lap_down_to(design, beam, half["fields"]["floor"], steps[:position]))
     steps.insert(position, step)
     return step["id"]
 
@@ -198,8 +204,15 @@ def _set_step(design: dict, data: dict, _selected: str | None) -> None:
         if step["kind"] == "lap" and field == "floor" and bool(value) != bool(step["fields"]["floor"]):
             # to a lap down to a plane, with what else that needs, and back to one with a depth
             beam = step["fields"]["beam"]
-            usual = new_step("lap", design, _index(design, step["id"]), beam)["fields"]
-            step["fields"].update(lap_down_to(design, beam, value) if value else usual)
+            position = _index(design, step["id"])
+            if value:
+                step["fields"].update(lap_down_to(design, beam, value, design["steps"][:position]))
+            else:
+                step["fields"].update(new_step("lap", design, position, beam)["fields"])
+        if step["kind"] == "lap" and field == "way":
+            step["fields"]["start"] = ""  # it starts from the beam's side that faces that way
+        if step["kind"] == "lap" and field == "other":
+            step["fields"].update(wall_a="", wall_b="")  # the sides of that beam
         step["fields"][field] = value
     else:
         message = f"unknown field {field!r}"

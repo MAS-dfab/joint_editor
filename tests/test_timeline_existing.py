@@ -391,6 +391,77 @@ def test_a_side_is_relative_to_another_beam_wherever_a_corner_is():
     assert (renamed["steps"][0]["fields"]["side"], renamed["steps"][0]["fields"]["plane"]) == ("ref>column", "column.ref")
 
 
+def test_two_laps_share_a_plane_and_each_takes_a_side_of_it():
+    design = template("scratch:T") | {"topology": "Y", "roles": ["post", "frame_a", "frame_b"]}
+    design["beams"] = [{"faces": "frame_a"}, {"faces": "frame_b"}, {"faces": "post"}]
+    design, _ = edited(design, "add_step", {"kind": "move", "beam": "frame_a"})
+    design["steps"][-1]["fields"].update(name="lap_floor", base="frame_a.ref>post", distance="30")
+    design, first = edited(design, "add_step", {"kind": "lap", "beam": "frame_a"})
+    design, _ = edited(design, "set_step", {"id": first, "field": "floor", "value": "@lap_floor"})
+    design, _ = edited(design, "set_step", {"id": first, "field": "way", "value": "opposite"})
+    design, second = edited(design, "add_step", {"kind": "lap", "beam": "frame_b"})  # it goes with the first
+
+    laps = [step["fields"] for step in design["steps"][1:]]
+    assert [(lap["beam"], lap["other"], lap["floor"], lap["way"]) for lap in laps] == [
+        ("frame_a", "frame_b", "@lap_floor", "opposite"),
+        ("frame_b", "frame_a", "@lap_floor", "along"),
+    ]
+    for up in (1, -1):
+        axes = (((0, 0, 0), (0, 0, 600 * up)), ((0, -60, 0), (0, 600, 0)), ((-60, 0, 0), (600, 0, 0)))
+        fixture = Fixture(beams=tuple(BeamSpec(Line(Point(*start), Point(*end)), 80, 100) for start, end in axes))
+        state = view(design, fixture, second).state
+        assert not state["errors"]
+        assert state["lap"] == {"other": "frame_a", "way": "along"}
+        assert next(row for row in state["box"] if row["what"] == "floor")["note"] == "shared with Lap 1"
+        _, frame_a, frame_b = _Scene(design, fixture).preview.beams
+        assert [frame.ref_sides[frame.features[0].ref_side_index].normal.z for frame in (frame_a, frame_b)] == pytest.approx([-up, up])
+        assert [frame.features[0].depth for frame in (frame_a, frame_b)] == pytest.approx([70, 30])
+
+    # any of the planes can be another one, and the lap finds its own again
+    design, _ = edited(design, "add_step", {"kind": "move", "beam": "frame_a"}, first)
+    design["steps"][2]["fields"].update(name="wall", base="frame_a.ref", distance="50")
+    changed, _ = edited(design, "set_step", {"id": second, "field": "wall_a", "value": "@wall"})
+    state = view(changed, fixture, second).state
+    assert next(row for row in state["box"] if row["what"] == "walls")["planes"][0] == ["@wall", "wall"]
+    assert _Scene(changed, fixture).preview.beams[2].features[0].length == pytest.approx(30)
+    back, _ = edited(changed, "set_step", {"id": second, "field": "wall_a", "value": ""})
+    assert generate(back).source == generate(design).source
+
+
+@pytest.mark.parametrize(("slope", "tilt", "made"), [(0, 0, "Lap"), (15, 0, "Pocket"), (0, 10, "Pocket")])
+def test_laps_beside_a_plane_fit_as_the_machine_cuts_them(slope, tilt, made):
+    """compas_timber draws a Lap's planes, so what its numbers cut is worked out here."""
+    design = template("scratch:T")
+    design, _ = edited(design, "add_step", {"kind": "extend", "beam": "main_beam"})
+    design["steps"][-1]["fields"]["plane"] = "cross_beam.opp"
+    design, _ = edited(design, "add_step", {"kind": "move", "beam": "main_beam"})
+    design["steps"][-1]["fields"].update(name="middle", base="main_beam.front", distance="30")
+    design, _ = edited(design, "add_step", {"kind": "rotate", "beam": "main_beam"})
+    design["steps"][-1]["fields"].update(name="lap_floor", base="@middle", angle=str(tilt), axis="main_beam.axis")
+    design, lap = edited(design, "add_step", {"kind": "lap", "beam": "main_beam"})
+    design, _ = edited(design, "set_step", {"id": lap, "field": "floor", "value": "@lap_floor"})
+    design, _ = edited(design, "add_step", {"kind": "lap", "beam": "cross_beam"})
+    rise = 600 * math.tan(math.radians(slope))
+    axes = (Line(Point(0, 600, rise), Point(0, 0, 0)), Line(Point(-600, 0, 0), Point(600, 0, 0)))
+    beams = tuple(BeamSpec(axis, 60, 80) for axis in axes)
+    preview = _Scene(design, Fixture(beams=beams)).preview
+
+    assert not preview.errors
+    kinds, left, taken = [], [], []
+    for beam in preview.beams:
+        (feature,) = beam.features
+        feature = feature.unproxified() if hasattr(feature, "unproxified") else feature
+        kinds.append(type(feature).__name__)
+        whole = beam.compute_elementgeometry(include_features=False)
+        cut = feature.apply(whole, beam)
+        left.append(cut.transformed(beam.modeltransformation))
+        taken.append((whole - cut)[0].transformed(beam.modeltransformation))
+    assert made in kinds
+    # where both beams were, each point is left in one of them: never in both, never in none
+    for one, other in (left, taken):
+        assert sum(abs(both.volume) for both in one & other) == pytest.approx(0, abs=1)
+
+
 def test_a_lap_down_to_a_plane_names_its_planes_and_goes_back_to_a_depth():
     design = template("t_butt")
     design, _ = edited(design, "add_step", {"kind": "move", "beam": "main_beam"})
@@ -404,7 +475,7 @@ def test_a_lap_down_to_a_plane_names_its_planes_and_goes_back_to_a_depth():
     assert state["status"][lap] == "ok", state["errors"]
     assert {row["what"]: [name for _, name in row["planes"]] for row in state["box"]} == {
         "floor": ["lap_floor"],
-        "start": ["main_beam outer side"],
+        "top": ["cross_beam front side"],
         "walls": ["main_beam ref side", "main_beam opp side"],
         "ends": ["cross_beam ref side", "cross_beam opp side"],
     }

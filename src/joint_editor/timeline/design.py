@@ -247,13 +247,50 @@ def _values_between(kind, design, steps, a, b):
     return starts.get(kind, {})
 
 
-def lap_down_to(design, beam, floor, start=None) -> dict:
-    """The fields of a lap in `beam` down to the plane `floor`, between the sides of the other beam, as compas_timber's lap
-    joints make theirs: from the side `start`, the outer one of the other beam unless given."""
-    other = beam_met(design, beam)
-    one, two = closing_sides(design["topology"])
-    planes = {"floor": floor, "start": start or f"{other}.outer", "wall_a": f"{other}.{one}", "wall_b": f"{other}.{two}"}
-    return {**planes, "depth": "", "plane": "", "width": ""}
+def lap_between(design, fields) -> dict:
+    """The beam a lap down to a plane is as wide as, and its two walls: those chosen, or else the sides of that beam that
+    this one runs between, as in compas_timber's lap joints."""
+    beam = fields["beam"]
+    other = fields.get("other") or next(role for role in design["roles"] if role != beam)
+    walls = zip(("wall_a", "wall_b"), closing_sides(design["topology"]), strict=True)
+    return {"other": other, **{key: fields.get(key) or f"{other}.{seen_from(design, other, side, beam)}" for key, side in walls}}
+
+
+def lap_down_to(design, beam, floor, steps) -> dict:
+    """The fields of a lap in `beam` down to the plane `floor`, after `steps`: the half that a lap there leaves, on the other
+    side of the same plane, or else what the plane's normal points to."""
+    empty = {"side": "ref", **dict.fromkeys(("depth", "plane", "width", "start", "wall_a", "wall_b"), "")}
+    half = lap_left_open(design, beam, steps, floor)
+    if half is None:
+        return {**empty, "floor": floor, "other": _lapped_with(design, beam, floor, steps), "way": "along"}
+    fields, other = half["fields"], half["fields"]["beam"]
+    found = {**empty, "floor": floor, "other": other, "way": {"along": "opposite", "opposite": "along"}.get(fields.get("way"), "")}
+    if not found["way"]:  # drawn between the beams' outer sides, not from the plane: the two beams change places
+        names = {beam: other, other: beam}
+        found["start"] = re.sub(r"^\w+", lambda role: names.get(role[0], role[0]), fields["start"])
+    return found
+
+
+def lap_left_open(design, beam, steps, floor=None):
+    """The lap in `steps` (down to `floor`, if given) that `beam` goes into and has no lap for yet, or None."""
+    laps = [step for step in steps if step["kind"] == "lap" and step["fields"].get("floor") and floor in (None, step["fields"]["floor"])]
+    own = {step["fields"]["floor"] for step in laps if step["fields"]["beam"] == beam}
+    return next((step for step in laps if step["fields"]["floor"] not in own and lap_between(design, step["fields"])["other"] == beam), None)
+
+
+def _lapped_with(design, beam, floor, steps) -> str:
+    """The beam a first lap in `beam` is most likely with. Its floor lies between the two: it faces neither."""
+    role, side = _made_from(floor, steps)
+    others = [one for one in design["roles"] if one != beam]
+    if role in others:
+        return role
+    key, faced = relative(side or "")
+    if role != beam or key not in LONG_SIDES:
+        return beam_met(design, beam)
+    faced = faced or design["beams"][design["roles"].index(beam)]["faces"]
+    if key in ("front", "back"):
+        return faced
+    return next((one for one in others if one != faced), faced)
 
 
 def new_parameter(design: dict, kind="length") -> dict:
@@ -508,8 +545,8 @@ def _check_step(step, roles, result, taken):
     for field in STEP_KINDS[kind]["fields"]:
         key, label, type_ = field.key, field.label, field.type
         value = values.get(key, field.default)  # a design older than the field has its default
-        if value == "" and (field.instead_of or key in replaced or (field.only_with and not values.get(field.only_with))):
-            continue  # it is drawn another way
+        if value == "" and (field.instead_of or field.found or key in replaced or (field.only_with and not values.get(field.only_with))):
+            continue  # it is drawn another way, or found from the other fields
         if type_ == "name":
             if not value or not is_identifier(value):
                 raise ExpressionError(f"{label}: must be a Python name, e.g. butt_plane")
@@ -589,6 +626,10 @@ def _check_kind(kind, values):
     elif kind in ("dovetail", "step_joint", "ridge_lap") and values.get("beam") == values.get("into"):
         raise ExpressionError("Choose two different beams")
     if kind == "lap":
+        if values.get("floor") and not values.get("way") and not values.get("start"):
+            raise ExpressionError("Take away: choose which side of the plane goes")
+        if values.get("floor") and values.get("other") == values["beam"]:
+            raise ExpressionError("The lap is with another beam: choose two different ones")
         for key, label in (("wall_a", "First wall"), ("wall_b", "Second wall")) if values.get("floor") else (("plane", "From plane"),):
             if runs_along(values.get(key), values["beam"]):
                 raise ExpressionError(f"The lap's edge has to cross {values['beam']}, and its own side runs along it: choose a side of the other beam for {label}")

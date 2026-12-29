@@ -9,9 +9,9 @@ from compas.geometry import Line
 from compas.geometry import Point
 
 from joint_editor.fixture import BeamSpec
+from joint_editor.timeline.catalogue import closing_sides
 from joint_editor.timeline.design import base_of
 from joint_editor.timeline.design import default_design
-from joint_editor.timeline.design import lap_down_to
 from joint_editor.timeline.design import new_parameter
 from joint_editor.timeline.design import new_step
 from joint_editor.timeline.design import rename_role
@@ -287,7 +287,10 @@ def lap(joint, cut_plane_bias=None, flip_lap_side=False):
         return role.replace("_", " ")
 
     def lap_in(role):
-        _step(design, "lap", f"Lap in {in_words(role)}", beam=role, **lap_down_to(design, role, "@lap_floor", f"{role}.outer" if flip_lap_side else None))
+        other = next(one for one in design["roles"] if one != role)
+        one, two = closing_sides(base.topology)
+        planes = {"floor": "@lap_floor", "start": f"{role if flip_lap_side else other}.outer", "wall_a": f"{other}.{one}", "wall_b": f"{other}.{two}"}
+        _step(design, "lap", f"Lap in {in_words(role)}", beam=role, depth="", plane="", width="", **planes)
 
     def cut(role):
         _step(design, "cut", f"Cut {in_words(role)}", beam=role, plane=far_side[role])

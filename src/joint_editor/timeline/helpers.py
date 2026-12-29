@@ -25,6 +25,25 @@ LAP_DOWN_TO = '''
         return Pocket.from_volume_and_element(volume, beam, ref_side_index=side_index)
 '''
 
+#: What it gets too, where the plane's normal says which side of it goes
+LAP_BESIDE = '''
+    def _lap_beside(self, floor, wall_a, wall_b, beam, opposite=False, start=None):
+        """The wood of `beam` on the side of `floor` its normal points to, or on the `opposite` one, between two walls.
+
+        It is milled from the side of `beam` that faces that way, and starts there unless `start` is given.
+        """
+        if all(floor.normal.cross(wall.normal).length < 1e-6 for wall in (wall_a, wall_b)):
+            raise ValueError("The plane of a lap has to cross its walls: this one runs along them")
+        incidence = beam_ref_side_incidence_with_vector(beam, -floor.normal if opposite else floor.normal, ignore_ends=True)
+        side_index = min(incidence, key=incidence.get)
+        start = start or Plane.from_frame(beam.ref_sides[side_index])
+        lap = self._lap_down_to(floor, start, wall_a, wall_b, beam, side_index)
+        if isinstance(lap, LapProxy) and abs(floor.normal.dot(wall_a.normal)) > 1e-6:
+            # compas_timber works out other angles for a Lap whose walls lean: a Pocket has the right ones
+            return Pocket.from_volume_and_element(lap.volume.transformed(beam.modeltransformation), beam, ref_side_index=side_index)
+        return lap
+'''
+
 #: What a joint with a pocket drawn on the crossing gets as a method
 ON_CROSSING = '''
     def _box_on_crossing(self, face, depth, first, corner, last):

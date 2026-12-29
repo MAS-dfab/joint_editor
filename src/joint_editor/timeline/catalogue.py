@@ -93,6 +93,7 @@ class Field(NamedTuple):
 
     A field with `instead_of` is another way to draw the step, for the few joints that need it: the page shows it only
     where a joint uses it, and then not the fields it stands in for. One `only_with` another is shown where that one is.
+    A `found` one may be left empty: the step then finds it from its other fields.
     """
 
     key: str
@@ -106,6 +107,7 @@ class Field(NamedTuple):
     count: int = 3
     instead_of: tuple = ()
     only_with: str = ""
+    found: bool = False
 
 
 #: The types of field that name geometry
@@ -326,19 +328,31 @@ STEP_KINDS = {
         "help": "A lap (notch) into a beam's side, as wide as the other beam: down to a depth, or to a plane made before.",
         "fields": [
             Field("beam", "Apply on", "role", section="Apply on"),
+            Field("other", "With beam", "role", "", section="Apply on", help="The lap is as wide as this beam", only_with="floor", found=True),
             Field("depth", "Depth", "expression", section="Size", unit="mm"),
             Field(
                 "floor",
-                "Floor",
+                "Plane",
                 "plane",
                 "",
                 section="Size",
-                help="Instead of a depth: the plane the lap goes down to. A lap in the other beam down to the same plane fits this one",
+                help="Instead of a depth: the plane the lap goes down to. A lap in the other beam on the other side of the same plane fits this one",
                 instead_of=("depth", "side", "plane", "width"),
             ),
-            Field("start", "Starts at", "plane", "", section="More", help="The side it is cut from: all wood between this and the floor goes", only_with="floor"),
-            Field("wall_a", "First wall", "plane", "", section="More", help="One edge of the lap: a side of the other beam", only_with="floor"),
-            Field("wall_b", "Second wall", "plane", "", section="More", help="Its other edge: the opposite side of the other beam", only_with="floor"),
+            Field(
+                "way",
+                "Take away",
+                "choice",
+                "",
+                section="Size",
+                help="Which side of the plane goes: the one its normal (the arrow in the view) points to, or the opposite one",
+                options=(("along", "↑ along normal"), ("opposite", "↓ opposite")),
+                only_with="floor",
+                found=True,
+            ),
+            Field("start", "Top", "plane", "", section="Six planes", help="All wood between this and the plane goes", only_with="floor", found=True),
+            Field("wall_a", "First wall", "plane", "", section="Six planes", help="One edge of the lap", only_with="floor", found=True),
+            Field("wall_b", "Second wall", "plane", "", section="Six planes", help="Its other edge, parallel to the first", only_with="floor", found=True),
             Field("side", "Into side", "side", "ref", section="More"),
             Field("plane", "From plane", "plane", section="More", help="One edge of the lap; it is as wide as Width, back against the plane's normal"),
             Field("width", "Width", "expression", section="More", unit="mm"),

@@ -20,6 +20,7 @@ from typing import Any
 
 from compas.geometry import Plane
 from compas.geometry import Point
+from compas_timber.connections.utilities import beam_ref_side_incidence_with_vector
 
 from joint_editor.situation import with_beams
 from joint_editor.timeline import display
@@ -43,6 +44,7 @@ from joint_editor.timeline.design import STEP_KINDS
 from joint_editor.timeline.design import TOPOLOGIES
 from joint_editor.timeline.design import base_of
 from joint_editor.timeline.design import beam_met
+from joint_editor.timeline.design import lap_between
 from joint_editor.timeline.design import references
 from joint_editor.timeline.design import seen_from
 from joint_editor.timeline.design import side_index
@@ -139,6 +141,7 @@ def pick(design: dict, fixture: Fixture, request: dict[str, Any]) -> Pick:
 #: The planes compas_timber's joints name themselves: attribute -> what the card says
 _NAMED_PLANES = {"butt_plane": "butt plane", "back_plane": "back plane", "cutting_planes": "miter plane"}
 _SIDE_WORDS = {"joint_end": "end", "far_end": "far end"}
+_OPPOSITE = {"ref": "opp", "opp": "ref", "front": "back", "back": "front"}
 
 
 def _side_words(key: str) -> str:
@@ -255,6 +258,7 @@ class _Scene:
             "dimensions": self._dimensions(selected) + self._opened_dimensions(selected),
             "machining": self._machining(selected),
             "box": self._box(selected),
+            "lap": self._lap(selected),
             "base": self._base(),
             "planes": [{key: value for key, value in card.items() if key not in ("planes", "step")} for card in planes],
             "madeFrom": made_from,
@@ -485,15 +489,57 @@ class _Scene:
         step = next((one for one in steps if one["id"] == selected and _is_box(one)), None)
         if step is None:
             return []
-        fields = step["fields"]
-        ends = [f"{fields['beam']}.{side}" for side in closing_sides(self.design["topology"])]
+        beam, between = step["fields"]["beam"], lap_between(self.design, step["fields"])
+        found = self._top_found(step) if step["fields"].get("way") else None
+        ends = closing_sides(self.design["topology"])
+        if found is not None:
+            ends = [side for side in LONG_SIDES if side not in (found, _OPPOSITE[found])]
+
+        def own(side: str) -> str:
+            return f"{beam}.{seen_from(self.design, beam, side, between['other'])}"
+
+        top = step["fields"]["start"] or (found and own(found))
         rows = {
-            "floor": [fields["floor"]],
-            "start": [fields["start"]],
-            "walls": [fields["wall_a"], fields["wall_b"]],
-            "ends": ends,
+            "floor": [step["fields"]["floor"]],
+            "top": [top] if top else [],
+            "walls": [between["wall_a"], between["wall_b"]],
+            "ends": [own(side) for side in ends],
         }
-        return [{"what": what, "planes": [[ref, _in_words(ref)] for ref in refs]} for what, refs in rows.items()]
+        others = [one for one in steps if one is not step and _is_box(one)]
+        shared = [one["label"] for one in others if one["fields"]["floor"] == step["fields"]["floor"]]
+        notes = {"floor": f"shared with {', '.join(shared)}" if shared else ""}
+        return [
+            {"what": what, "planes": [[ref, self._ref_words(ref)] for ref in refs], "note": notes.get(what, "")}
+            for what, refs in rows.items()
+        ]
+
+    def _ref_words(self, ref: str) -> str:
+        named = side_of(ref)
+        return _in_words(ref) if named is None else f"{named[0]} {self._words(*named)}"
+
+    def _top_found(self, step: dict) -> str | None:
+        """The side of its own beam a lap beside a plane starts from: the one that faces the way it takes."""
+        beam, floor = step["fields"]["beam"], self._resolve(step["fields"]["floor"])
+        if beam not in self.design["roles"] or not isinstance(floor, Plane):
+            return None
+        way = -floor.normal if step["fields"].get("way") == "opposite" else floor.normal
+        incidence = beam_ref_side_incidence_with_vector(getattr(self.joint, beam), way, ignore_ends=True)
+        index = min(incidence, key=incidence.get)
+        other = lap_between(self.design, step["fields"])["other"]
+        keys = {side: seen_from(self.design, beam, side, other) for side in LONG_SIDES}
+        return next((side for side, key in keys.items() if side_index(self.joint, beam, key) == index), None)
+
+    def _lap(self, selected: str | None) -> dict | None:
+        """The beam the selected lap is with, and which side of its plane it takes: chosen, or as its planes say."""
+        step = next((one for one in self.design["steps"] if one["id"] == selected and _is_box(one)), None)
+        if step is None:
+            return None
+        fields = step["fields"]
+        way, floor, start = fields.get("way", ""), self._resolve(fields["floor"]), self._resolve(fields["start"])
+        if not way and isinstance(floor, Plane) and isinstance(start, Plane):
+            up = floor.normal.dot(start.closest_point(self.location) - floor.closest_point(self.location))
+            way = "along" if up > 0 else "opposite"
+        return {"other": lap_between(self.design, fields)["other"], "way": way}
 
     def _shown_steps(self) -> list[dict]:
         steps = self.design["steps"][: self.marker]
@@ -769,6 +815,7 @@ def vocabulary() -> dict[str, Any]:
                         "options": [list(option) for option in one.options],
                         "instead_of": list(one.instead_of),
                         "only_with": one.only_with,
+                        "found": one.found,
                     }
                     for one in spec["fields"]
                 ],

@@ -28,11 +28,13 @@ from joint_editor.timeline.catalogue import relative
 from joint_editor.timeline.design import TOPOLOGIES
 from joint_editor.timeline.design import base_of
 from joint_editor.timeline.design import check
+from joint_editor.timeline.design import lap_between
 from joint_editor.timeline.design import parameter_range
 from joint_editor.timeline.design import seen_from
 from joint_editor.timeline.design import side_of
 from joint_editor.timeline.expressions import ANGLE
 from joint_editor.timeline.expressions import ExpressionError
+from joint_editor.timeline.helpers import LAP_BESIDE
 from joint_editor.timeline.helpers import LAP_DOWN_TO
 from joint_editor.timeline.helpers import ON_CROSSING
 from joint_editor.timeline.helpers import SWEEPING
@@ -140,6 +142,7 @@ class _Generator:
         self.draws_on_crossing = False  # whether a pocket is drawn on the crossing (the helper)
         self.sweeps = set()  # what is swept about an axis: "outline", "wall" (the helpers)
         self.laps_down = False  # whether a lap goes down to a plane (the helper)
+        self.laps_beside = False  # whether a plane's normal says which side of it a lap takes (the helper)
         self.keeps_rest = False  # whether a cut keeps the rest of its beam (the helper)
         self.faces_rest = False  # whether a double cut keeps the rest of its beam (the helper)
         self.turns_planes = False  # whether a double cut turns its planes (the helper)
@@ -954,6 +957,9 @@ class _Generator:
             self.imports.add("from compas_timber.fabrication import Pocket")
             self.imports.add("from compas_timber.geometry import polyhedron_from_box_planes")
             self.write_text(LAP_DOWN_TO)
+        if self.laps_beside:
+            self.imports.add("from compas_timber.connections.utilities import beam_ref_side_incidence_with_vector")
+            self.write_text(LAP_BESIDE)
         if self.keeps_rest:
             self.imports.add("from compas.geometry import Plane")
             w()
@@ -1451,9 +1457,18 @@ class _Generator:
         self.write(f"self._add_feature({beam}, feature)", level)
 
     def write_lap_down_to(self, values, level):
-        """A lap between planes, as compas_timber's lap joints make it (the helper)."""
+        """A lap between planes, as compas_timber's lap joints make it (the helpers)."""
         self.laps_down = True
-        role, start = values["beam"], side_of(values["start"])
+        values = {**values, **lap_between(self.design, values)}
+        role, start = values["beam"], side_of(values.get("start") or "")
+        if values.get("way"):
+            self.laps_beside = True
+            args = [*(self.plane(values[key]) for key in ("floor", "wall_a", "wall_b")), f"self.{role}"]
+            args += ["opposite=True"] if values["way"] == "opposite" else []
+            args += [f"start={self.plane(values['start'])}"] if values.get("start") else []
+            self.write.call("feature = ", "self._lap_beside", args, level)
+            self.write(f"self._add_feature(self.{role}, feature)", level)
+            return
         # it is milled from its beam's own outer side, if it starts there, or else from the opposite one
         index = self.index(role, "outer") if start and start[0] == role else f"({self.index(role, 'outer')} + 2) % 4"
         args = [*(self.plane(values[key]) for key in ("floor", "start", "wall_a", "wall_b")), f"self.{role}", index]
