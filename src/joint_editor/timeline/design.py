@@ -31,6 +31,7 @@ from joint_editor.timeline.catalogue import WORLD_DIRECTIONS
 from joint_editor.timeline.catalogue import Field
 from joint_editor.timeline.catalogue import closing_sides
 from joint_editor.timeline.catalogue import makes
+from joint_editor.timeline.catalogue import relative
 from joint_editor.timeline.expressions import ANGLE
 from joint_editor.timeline.expressions import RESERVED
 from joint_editor.timeline.expressions import Expression
@@ -40,6 +41,9 @@ from joint_editor.timeline.library import LIBRARY
 
 #: The design format's version, kept in every file
 VERSION = 2
+
+#: So many beams, and each has only one other: its sides are relative to that one
+PAIR = 2
 
 #: The topologies a design can be made for: key -> (label, compas_timber name, beams: (min, max))
 TOPOLOGIES = {
@@ -83,6 +87,27 @@ def beam_met(design, beam):
     return next(facing, default_faces(roles, roles.index(beam)))
 
 
+def seen_from(design, role, side, other):
+    """The key of a long side of `role`, relative to `other`: ``"ref>post"``, or ``"ref"`` if that is the beam it faces."""
+    faces = design["beams"][design["roles"].index(role)]["faces"]
+    return side if other in (None, faces, role) else f"{side}>{other}"
+
+
+def between(design, fields, kind, beam, other):
+    """`fields` with the sides of `beam` relative to `other`, and those of the others relative to `beam`."""
+    if len(design["roles"]) == PAIR or beam not in design["roles"]:
+        return fields
+    types = {field.key: field.type for field in STEP_KINDS[kind]["fields"]}
+    found = dict(fields)
+    for key, value in fields.items():
+        if types.get(key) == "side" and value in LONG_SIDES:
+            found[key] = seen_from(design, beam, value, other)
+        elif types.get(key) in REFERENCE_TYPES and (side_of(value) or ("", ""))[1] in LONG_SIDES:
+            role, side = side_of(value)
+            found[key] = f"{role}.{seen_from(design, role, side, other if role == beam else beam)}"
+    return found
+
+
 def new_beam(design) -> tuple:
     """A beam to add to `design`: ``(role, spec)``."""
     roles = design["roles"]
@@ -119,6 +144,8 @@ def new_step(kind: str, design: dict, position=None, beam=None) -> dict:
         else:
             fields[field.key] = field.default if field.default is not None else ""
     fields.update(_starting_values(kind, design, position, beam))
+    if fields.get("beam") in design["roles"]:
+        fields = between(design, fields, kind, fields["beam"], fields.get("other") or fields.get("into") or beam_met(design, fields["beam"]))
     return {
         "id": f"s{number}",
         "kind": kind,
@@ -509,8 +536,10 @@ def _check_step(step, roles, result, taken):
             if value not in tenons:
                 raise ExpressionError(f"{label}: choose a tenon made before this step")
         elif type_ == "side":
-            if value not in LONG_SIDES:
+            side, other = relative(value or "")
+            if side not in LONG_SIDES:
                 raise ExpressionError(f"{label}: choose a side")
+            _check_relative(values["beam"], other, label, roles)
         elif type_ in REFERENCE_TYPES:
             check_reference(value, type_, label, roles, result.outputs)
         elif type_ == "expression":
@@ -538,7 +567,8 @@ def _check_step(step, roles, result, taken):
 
 def runs_along(plane, beam) -> bool:
     """Whether `plane` is one of the four long sides of `beam` itself, or an outer side: they never cross it."""
-    role, side = side_of(plane or "") or (None, None)
+    role, side = side_of(plane or "") or (None, "")
+    side, _ = relative(side)
     return side == "outer" or (role == beam and side in LONG_SIDES)
 
 
@@ -582,7 +612,7 @@ def reference_type(value, outputs):
     side = side_of(value)
     if side is None:
         return None
-    key = side[1]
+    key, _ = relative(side[1])
     if key in SIDES:
         return "plane"
     if key in BEAM_POINTS:
@@ -612,6 +642,12 @@ _WANTED = {
 }
 
 
+def _check_relative(role, other, label, roles):
+    """Raises an ExpressionError if a side of `role` can't be relative to `other`."""
+    if other is not None and (other not in roles or other == role):
+        raise ExpressionError(f"{label}: choose the beam {role}'s side is relative to")
+
+
 def check_reference(value, type_, label, roles, outputs):
     """Raises an ExpressionError if `value` can't be used in a reference field of `type_`."""
     if not value:
@@ -619,6 +655,8 @@ def check_reference(value, type_, label, roles, outputs):
     side = side_of(value)
     if side is not None and side[0] not in roles:
         raise ExpressionError(f"{label}: there is no beam {side[0]!r}")
+    if side is not None:
+        _check_relative(side[0], relative(side[1])[1], label, roles)
     if value.startswith("@") and value[1:] not in outputs:
         raise ExpressionError(f"{label}: {value[1:]!r} is not made before this step, or has a problem")
     found = reference_type(value, outputs)
@@ -658,6 +696,9 @@ def references(design: dict, step_id=None) -> list:
             options.append((f"{role}.{key}", f"{role}: {label}", "point"))
         for side, label in sides.items():
             options.append((f"{role}.{side}", f"{role}: {label}", "plane"))
+        for other in design["roles"]:
+            keys = [seen_from(design, role, side, other) for side in LONG_SIDES]
+            options += [(f"{role}.{key}", f"{role}: {SIDES[relative(key)[0]]} to {other}", "plane") for key in keys if ">" in key]
     for step in design["steps"]:
         if step["id"] == step_id:
             break
@@ -708,6 +749,10 @@ def rename_role(design: dict, old: str, new: str):
     def renamed(text):
         return pattern.sub(new, text) if isinstance(text, str) else text
 
+    def renamed_side(text):
+        key, other = relative(text) if isinstance(text, str) else (text, None)
+        return f"{key}>{new}" if other == old else text
+
     for parameter in design["parameters"]:
         parameter["expression"] = renamed(parameter["expression"])
     for step in design["steps"]:
@@ -718,7 +763,9 @@ def rename_role(design: dict, old: str, new: str):
                 step["fields"][field.key] = new
             elif field.type == "roles" and isinstance(value, list):
                 step["fields"][field.key] = [new if role == old else role for role in value]
-            elif field.type in (*REFERENCE_TYPES, "expression", "corners"):
+            elif field.type in (*REFERENCE_TYPES, "side"):
+                step["fields"][field.key] = renamed_side(renamed(value))
+            elif field.type in ("expression", "corners"):
                 step["fields"][field.key] = renamed(value)
 
 
@@ -752,7 +799,14 @@ def side_index(joint, role, side):
 
             (other,) = [one for one in joint.elements if one is not beam]
             return LapJoint._get_beam_ref_side_index(beam, other, flip=True)
-        base = getattr(joint, f"{role}_ref_side_index")
+        side, other = relative(side)
+        if other is None:
+            base = getattr(joint, f"{role}_ref_side_index")
+        else:
+            from compas_timber.connections.utilities import beam_ref_side_incidence
+
+            incidence = beam_ref_side_incidence(getattr(joint, other), beam, ignore_ends=True)
+            base = min(incidence, key=incidence.get)
     except Exception:
         return None
     return (base + {"ref": 0, "front": 1, "opp": 2, "back": -1}[side]) % 4
@@ -770,6 +824,7 @@ __all__ = [
     "LONG_SIDES",
     "NEAREST",
     "OWN_NORMAL",
+    "PAIR",
     "PARAMETER_KINDS",
     "REFERENCE_KINDS",
     "SIDES",

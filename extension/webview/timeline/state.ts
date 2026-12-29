@@ -275,6 +275,31 @@ export function roleColor(role: string): string {
   return index < 0 ? "#999" : BEAM_COLORS[index % BEAM_COLORS.length];
 }
 
+/** What a side that swaps says when it is pointed at, in a joint of more than two beams. */
+export const SWAPS = ": it can change places with the one opposite where a corner is mirrored. Ref or opp to the other beam can't";
+
+/** The other beams a side of `role` can be relative to; none to choose where there are two. */
+export function others(role: string): string[] {
+  const roles = designer.state?.design.roles ?? [];
+  return roles.length > 2 && roles.includes(role) ? roles.filter((one) => one !== role) : [];
+}
+
+function faced(role: string): string {
+  const design = designer.state?.design;
+  return design?.beams[design.roles.indexOf(role)]?.faces ?? "";
+}
+
+/** A side of `role`, and the beam it is relative to: "ref>post", or "ref" where that is the beam it faces. */
+export function sideAndBeam(role: string, key: string): { side: string; to: string } {
+  const [side, to] = key.split(">");
+  return { side, to: to ?? faced(role) };
+}
+
+/** The other way: how a side of `role` relative to `to` is written. */
+export function sideKey(role: string, side: string, to: string): string {
+  return !to || to === faced(role) ? side : `${side}>${to}`;
+}
+
 /** Highlights a beam's side or a plane (as a plane field's value) in the view; null clears it. */
 export function hover(ref: string | null): void {
   void send("hover", { ref });

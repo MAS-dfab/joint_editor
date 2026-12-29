@@ -24,10 +24,12 @@ from joint_editor.timeline.catalogue import REFERENCE_KINDS
 from joint_editor.timeline.catalogue import SIDES
 from joint_editor.timeline.catalogue import WORLD_DIRECTIONS
 from joint_editor.timeline.catalogue import closing_sides
+from joint_editor.timeline.catalogue import relative
 from joint_editor.timeline.design import TOPOLOGIES
 from joint_editor.timeline.design import base_of
 from joint_editor.timeline.design import check
 from joint_editor.timeline.design import parameter_range
+from joint_editor.timeline.design import seen_from
 from joint_editor.timeline.design import side_of
 from joint_editor.timeline.expressions import ANGLE
 from joint_editor.timeline.expressions import ExpressionError
@@ -152,13 +154,26 @@ class _Generator:
         if side == "outer":
             self.ends.add((role, side))
             return f"self.{role}_outer_side_index"
-        base = f"self.{role}_ref_side_index"
+        side, base = self._relative_index(role, side)
         return {"ref": base, "front": f"({base} + 1) % 4", "opp": f"({base} + 2) % 4", "back": f"({base} - 1) % 4"}[side]
 
+    def _relative_index(self, role, side):
+        """A side without the beam it is relative to, and the code of the reference side it is told from."""
+        side, other = relative(side)
+        if other is None:
+            return side, f"self.{role}_ref_side_index"
+        self.ends.add((role, f"ref>{other}"))
+        return side, f"self.{role}_ref_side_index_to_{other}"
+
     def frame(self, role, side):
-        index = f"self.{role}_ref_side_index"
-        if side in ("ref", "outer"):
+        if side in ("outer", "joint_end", "far_end"):
+            index = None
+        else:
+            side, index = self._relative_index(role, side)
+        if side == "outer":
             return f"self.{role}.ref_sides[{self.index(role, side)}]"
+        if side == "ref":
+            return f"self.{role}.ref_sides[{index}]"
         if side in ("front", "back"):
             return f"self.{role}.{side}_side({index})"
         if side == "opp":
@@ -228,8 +243,9 @@ class _Generator:
         role, key = side
         if key == AXIS:
             return f"{role}'s axis"
+        key, other = relative(key)
         label = SIDES.get(key) or BEAM_POINTS[key]
-        return f"{role}'s {label.lower()}"
+        return f"{role}'s {label.lower()}" + (f" to {other}" if other else "")
 
     def expression(self, expression):
         if expression.uses_math:
@@ -518,6 +534,15 @@ class _Generator:
                 w(f"def {role}_outer_side_index(self):", 1)
                 w(f'"""The side of {role} away from {other}, as the lap joints of compas_timber choose it."""', 2)
                 w(f"return LapJoint._get_beam_ref_side_index(self.{role}, self.{other}, flip=True)", 2)
+                w()
+                continue
+            if side.startswith("ref>"):
+                _, other = relative(side)
+                self.imports.add("from compas_timber.connections.utilities import beam_ref_side_incidence")
+                w(f"def {role}_ref_side_index_to_{other}(self):", 1)
+                w(f'"""The reference side of {role} relative to {other}: the long side whose normal is closest to {other}\'s direction."""', 2)
+                w(f"incidence = beam_ref_side_incidence(self.{other}, self.{role}, ignore_ends=True)", 2)
+                w("return min(incidence, key=incidence.get)", 2)
                 w()
                 continue
             w(f"def {role}_{side}(self):", 1)
@@ -1038,7 +1063,7 @@ class _Generator:
     def _ref_side(self, ref):
         """The BTLx ref side index of a plane field's value, if it is a beam's long side."""
         side = side_of(ref)
-        return self.index(*side) if side and side[1] in LONG_SIDES else None
+        return self.index(*side) if side and relative(side[1])[0] in LONG_SIDES else None
 
     def write_face_anchor(self, values, level):
         w = self.write
@@ -1347,7 +1372,7 @@ class _Generator:
         beam = f"self.{values['beam']}"
         other = next(role for role in self.roles if role != values["beam"])
         # that around the hook is milled from the side away from the other beam
-        args = [beam, f"self.{other}", self.index(other, "ref"), *fields["swept"].each(self.index), f"hook={values['side'] == 'opp'}"]
+        args = [beam, f"self.{other}", self.index(other, "ref"), *fields["swept"].each(self.index), f"hook={relative(values['side'])[0] == 'opp'}"]
         if values.get("half"):
             args.append(f'half="{values["half"]}"')
         self.write.call("wall = ", "self._swept_wall", args, level)
@@ -1456,12 +1481,15 @@ class _Generator:
             return
         # In an X the reference sides face each other; in the others they face along the other beam. So the other beam
         # goes into this side, between its own four sides, or lies along it, and this beam's sides close the ends.
-        faces = values["side"] in ("ref", "opp")
+        own, towards = relative(values["side"])
+        faces = own in ("ref", "opp")
         crosses = self.design["topology"] == "X"
         goes_in = faces != crosses
         across = closing_sides(self.design["topology"])
         around = [(values["other"], key) for key in (("ref", "opp", "front", "back") if goes_in else across)]
         around += [] if goes_in else [(values["beam"], key) for key in across]
+        if towards is not None:  # as it is itself: each beam's sides relative to the other of the two
+            around = [(one, seen_from(self.design, one, key, values["beam"] if one == values["other"] else values["other"])) for one, key in around]
         self.write(f"side = {self.frame(values['beam'], values['side'])}", level)
         self.imports.add("from compas.geometry import Plane")
         self.write("top_plane = Plane.from_frame(side)", level)

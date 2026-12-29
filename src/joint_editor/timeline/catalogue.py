@@ -45,6 +45,13 @@ SIDES = {
 LONG_SIDES = ("ref", "front", "opp", "back")
 
 
+def relative(key):
+    """A long side and the beam it is relative to: ``"ref>post"`` is ``("ref", "post")``. Without one, None: it is
+    relative to the beam its own beam faces, the only other one where there are two."""
+    side, _, other = key.partition(">")
+    return side, other or None
+
+
 def closing_sides(topology):
     """The two of a beam's sides that the other beam runs between: the walls of a lap or a pocket. In an X the reference
     sides face each other, in the others they face along the other beam."""

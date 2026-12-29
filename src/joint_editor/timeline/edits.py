@@ -14,6 +14,9 @@ import re
 from typing import Any
 
 from joint_editor.timeline import catalogue
+from joint_editor.timeline.catalogue import relative
+from joint_editor.timeline.design import LONG_SIDES
+from joint_editor.timeline.design import PAIR
 from joint_editor.timeline.design import PARAMETER_KINDS
 from joint_editor.timeline.design import REFERENCE_KINDS
 from joint_editor.timeline.design import TOPOLOGIES
@@ -26,12 +29,13 @@ from joint_editor.timeline.design import rename_parameter
 from joint_editor.timeline.design import rename_references
 from joint_editor.timeline.design import rename_role
 from joint_editor.timeline.design import runs_along
+from joint_editor.timeline.design import seen_from
+from joint_editor.timeline.design import side_of
 from joint_editor.timeline.library import setting
 
 # The topologies of two beams, L and T, and what each is called with a third beam.
 WITH_MORE_BEAMS = {"L": "Y"}
 WITH_TWO_BEAMS = {"Y": "L"}
-PAIR = 2
 
 
 class EditError(ValueError):
@@ -159,7 +163,22 @@ def _change_beam(design: dict, step: dict, field: str, value: str) -> None:
         if known and (now == old.get(key) or (step["kind"] == "lap" and key == "plane" and runs_along(now, owner))):
             fields[key] = new[key]
         elif not now.startswith("@"):
-            fields[key] = either.sub(lambda found: names[found[1]], now)
+            fields[key] = either.sub(lambda found: names[found[1]], _said_whole(design, step["kind"], key, now, owner))
+    if len(design["roles"]) > PAIR:  # and back to the short way to say a side
+        for key, now in fields.items():
+            side, other = relative(now) if isinstance(now, str) else ("", None)
+            role, _, side = side.rpartition(".")
+            if other is not None and side in LONG_SIDES:
+                fields[key] = (f"{role}." if role else "") + seen_from(design, role or beam, side, other)
+
+
+def _said_whole(design: dict, kind: str, key: str, value: str, beam: str) -> str:
+    """A side with the beam it is relative to, where there are several it could be; anything else as it is."""
+    type_ = next((field.type for field in catalogue.STEP_KINDS[kind]["fields"] if field.key == key), "")
+    role, side = (beam, value) if type_ == "side" else side_of(value) or (None, "") if type_ in catalogue.REFERENCE_TYPES else (None, "")
+    if len(design["roles"]) == PAIR or role not in design["roles"] or side not in LONG_SIDES:
+        return value
+    return f"{value}>{design['beams'][design['roles'].index(role)]['faces']}"
 
 
 def _set_step(design: dict, data: dict, _selected: str | None) -> None:

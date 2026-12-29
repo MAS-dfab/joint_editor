@@ -756,6 +756,21 @@ textarea.jd-input {
   padding: 5px 6px;
 }
 
+.jd-beam-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.jd-beam-row .jd-field-label,
+.jd-from {
+  flex: none;
+  align-self: center;
+  width: 30px;
+  margin: 0;
+}
+
 .jd-picker-button {
   display: flex;
   align-items: center;

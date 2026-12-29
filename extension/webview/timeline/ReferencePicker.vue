@@ -4,19 +4,20 @@
       <select v-if="!picking && type === 'direction'" class="jd-grow" :title="help" :value="modelValue" @change="pick(($event.target as HTMLSelectElement).value)">
         <option v-for="option in directions" :key="option.value" :value="option.value">{{ option.label }}</option>
       </select>
-      <div v-else-if="!picking" class="jd-segments jd-grow" role="group" :title="help">
+      <span v-if="!picking && beams.length" class="jd-field-label jd-from">from</span>
+      <div v-if="!picking && type !== 'direction'" class="jd-segments jd-grow" role="group" :title="help">
         <button
           v-for="group in groups"
           :key="group.label"
           type="button"
           :aria-pressed="group === opened"
           :class="{ 'jd-picked': group === opened }"
-          @click="chosen = group.label"
+          @click="((chosen = group.label), (turned = null))"
         >
           <span class="jd-swatch" :style="{ background: group.color }" />{{ group.label }}
         </button>
       </div>
-      <div v-else class="jd-picker-button jd-picking" role="status">
+      <div v-if="picking" class="jd-picker-button jd-picking" role="status">
         <span class="jd-picker-text">
           <small>Click in the view{{ shiftHint }} · Esc stops</small>
           {{ designer.picking?.label || "…" }}
@@ -33,15 +34,16 @@
         <Crosshair class="size-4" />
       </button>
     </div>
+    <BeamRow v-if="!picking && beams.length" label="to" :beams="beams" :model-value="to" :help="`The beam ${opened.label}'s sides are relative to: ref is towards it, opp is away from it`" @pick="turn" @point="point" />
     <div v-if="!picking && opened && type !== 'direction'" class="jd-segments jd-picker-options" role="radiogroup" @mouseleave="hover(null)">
       <button
-        v-for="option in opened.options"
+        v-for="option in shown"
         :key="option.value"
         type="button"
         role="radio"
         :aria-checked="option.value === modelValue"
         :class="{ 'jd-picked': option.value === modelValue }"
-        :title="option.label"
+        :title="beams.length && /^(Front|Back)/.test(option.label) ? `${option.label}${SWAPS}` : option.label"
         @mouseenter="hover(option.value)"
         @click="pick(option.value)"
       >
@@ -59,8 +61,9 @@
 import { Crosshair } from "lucide-vue-next";
 import { computed, ref, watch } from "vue";
 
+import BeamRow from "./BeamRow.vue";
 import { isPicking, startPicking, stopPicking } from "./picking";
-import { designer, hover, roleColor } from "./state";
+import { designer, hover, others, roleColor, sideAndBeam, sideKey, SWAPS } from "./state";
 
 const MADE_COLOR = "#7e57c2";
 
@@ -79,6 +82,8 @@ const emit = defineEmits<{ pick: [value: string] }>();
 
 /** The beam (or other group) whose sides are shown: the chosen one's, until another is clicked. */
 const chosen = ref<string | null>(null);
+/** The beam its sides are relative to, once another is clicked. */
+const turned = ref<string | null>(null);
 /** The sides' names as SidePicker has them */
 const SHORT: Record<string, string> = { "Reference side": "Ref", "Front side": "Front", "Opposite side": "Opp", "Back side": "Back", "Outer side": "Outer", "End at the joint": "End", "Far end": "Far end" };
 const picking = computed(() => isPicking(props.stepId, props.field));
@@ -155,7 +160,44 @@ const current = computed(() => {
 
 const opened = computed(() => groups.value.find((group) => group.label === (chosen.value ?? current.value?.group)) ?? groups.value[0]);
 
-watch(() => [props.stepId, props.modelValue], () => (chosen.value = null));
+const LONG = ["ref", "front", "opp", "back"];
+/** The side the field names, if it is a long side of the beam shown. */
+const mine = computed(() => {
+  const role = opened.value?.label ?? "";
+  if (!props.modelValue.startsWith(`${role}.`)) return null;
+  const found = sideAndBeam(role, props.modelValue.slice(role.length + 1));
+  return LONG.includes(found.side) ? found : null;
+});
+/** Beams to choose from, where the sides of the one shown can be relative to several. */
+const beams = computed(() => (props.type !== "direction" && opened.value?.options.some((one) => LONG.includes(one.value.split(".")[1])) ? others(opened.value.label) : []));
+const to = computed(() => {
+  const role = opened.value?.label ?? "";
+  const own = String(designer.state?.design.steps.find((one) => one.id === props.stepId)?.fields.beam ?? "");
+  // of another beam, the sides start relative to the one worked on
+  return turned.value ?? mine.value?.to ?? (beams.value.includes(own) ? own : sideAndBeam(role, "ref").to);
+});
+/** The options of the beam shown: of its long sides, those relative to `to`. */
+const shown = computed(() => {
+  const options = opened.value?.options ?? [];
+  if (!beams.value.length) return options;
+  const role = opened.value.label;
+  const named = (one: Option) => sideAndBeam(role, one.value.slice(role.length + 1));
+  return options
+    .filter((one) => !LONG.includes(named(one).side) || named(one).to === to.value)
+    .map((one) => ({ ...one, label: one.label.replace(/ to \w+(?=$|:)/, "") }));
+});
+
+/** Another beam to be relative to: the side chosen stays, and is that one's. */
+function turn(role: string) {
+  if (mine.value) pick(`${opened.value.label}.${sideKey(opened.value.label, mine.value.side, role)}`);
+  else turned.value = role;
+}
+
+function point(role: string | null) {
+  hover(role && `${opened.value.label}.${sideKey(opened.value.label, mine.value?.side ?? "ref", role)}`);
+}
+
+watch(() => [props.stepId, props.modelValue], () => (chosen.value = turned.value = null));
 
 function pick(value: string) {
   hover(null);

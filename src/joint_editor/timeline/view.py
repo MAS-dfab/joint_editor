@@ -31,16 +31,20 @@ from joint_editor.timeline.catalogue import REFERENCE_TYPES
 from joint_editor.timeline.catalogue import closing_sides
 from joint_editor.timeline.catalogue import makes
 from joint_editor.timeline.catalogue import name_of
+from joint_editor.timeline.catalogue import relative
 from joint_editor.timeline.codegen import generate
 from joint_editor.timeline.design import ACCEPTS
 from joint_editor.timeline.design import AXIS
 from joint_editor.timeline.design import LONG_SIDES
+from joint_editor.timeline.design import PAIR
 from joint_editor.timeline.design import PARAMETER_KINDS
 from joint_editor.timeline.design import SIDES
 from joint_editor.timeline.design import STEP_KINDS
 from joint_editor.timeline.design import TOPOLOGIES
 from joint_editor.timeline.design import base_of
+from joint_editor.timeline.design import beam_met
 from joint_editor.timeline.design import references
+from joint_editor.timeline.design import seen_from
 from joint_editor.timeline.design import side_index
 from joint_editor.timeline.design import side_of
 from joint_editor.timeline.expressions import FUNCTIONS
@@ -409,13 +413,20 @@ class _Scene:
         role = named[0][0] if len({role for role, _ in named}) == 1 else None
         return role, " and ".join(label if role else " ".join(filter(None, (on, label))) for on, label in named)
 
+    def _words(self, role: str, key: str) -> str:
+        """What a side is called: with the beam it is relative to, where there are several it could be."""
+        side, other = relative(key)
+        if side not in LONG_SIDES or len(self.design["roles"]) == PAIR:
+            return _side_words(side)
+        return f"{side} → {other or self.design['beams'][self.design['roles'].index(role)]['faces']}"
+
     def _name_in(self, step: dict | None, plane: Plane) -> tuple[str, str] | None:
         """The side `step` itself names, if `plane` is that one: sides of several beams can lie in one plane."""
         for ref in step["fields"].values() if step else ():
             named = side_of(ref) if isinstance(ref, str) else None
             found = self._resolve(ref) if named else None
             if isinstance(found, Plane) and _same_plane(plane, found):
-                return named[0], _side_words(named[1])
+                return named[0], self._words(*named)
         return None
 
     def _plane_name(self, plane: Plane, beam: Any) -> tuple[str | None, str]:
@@ -434,7 +445,7 @@ class _Scene:
                     if _same_plane(plane, _as_plane(other.ref_sides[index])):
                         key = next((key for key in SIDES if side_index(self.joint, role, key) == index), None)
                         # a joint of compas_timber that names no beams has no first side either: BTLx's own number
-                        return role, _side_words(key) if key else f"RS{index + 1}"
+                        return role, self._words(role, key) if key else f"RS{index + 1}"
         return None, "between the beams"
 
     def _features_of(self, selected: str | None) -> list:
@@ -575,7 +586,7 @@ class _Scene:
         role, key = named
         if key in BEAM_POINTS:
             return self._beam_point(role, key)
-        if key in SIDES:
+        if relative(key)[0] in SIDES:
             index = side_index(self.joint, role, key)
             return None if index is None else Plane.from_frame(getattr(self.joint, role).ref_sides[index])
         return None
@@ -595,7 +606,7 @@ class _Scene:
             beam = getattr(self.joint, named[0])
             if named[1] == AXIS:
                 return display.axis_arrow(self.joint, beam)
-            if named[1] in SIDES:
+            if relative(named[1])[0] in SIDES:
                 index = side_index(self.joint, *named)
                 return None if index is None else display.side_mesh(beam, index)
         found = self._resolve(ref)
@@ -630,7 +641,7 @@ class _Scene:
             elif kind in ("point", "pivot"):
                 ref = self._nearest_point(role, at)
             else:
-                side = self._nearest_side(role, at, tuple(SIDES))
+                side = self._nearest_side(role, at, self._keys(role, tuple(SIDES), request))
                 ref = f"{role}.{side}" if side else None
         offered = references(self.design, request.get("stepId"))
         return ref if ref in {value for value, _, what in offered if what in ACCEPTS.get(kind, ())} else None
@@ -639,9 +650,22 @@ class _Scene:
         """A long side of the field's own beam: clicked on the beam, or on what is drawn over it."""
         if hit.get("beam") is not None:
             role = self.design["roles"][hit["beam"]]
-            return self._nearest_side(role, at, tuple(LONG_SIDES)) if role == request.get("beam") else None
+            return self._nearest_side(role, at, self._keys(role, LONG_SIDES, request)) if role == request.get("beam") else None
         named = side_of(hit["ref"]) if hit.get("ref") else None
-        return named[1] if named and named[0] == request.get("beam") and named[1] in LONG_SIDES else None
+        return named[1] if named and named[0] == request.get("beam") and relative(named[1])[0] in LONG_SIDES else None
+
+    def _keys(self, role: str, sides: tuple[str, ...], request: dict[str, Any]) -> tuple[str, ...]:
+        """The sides of a beam that can be picked: relative to the beam the field has, or to the step's own."""
+        step = next((one for one in self.design["steps"] if one["id"] == request.get("stepId")), None)
+        if step is None or len(self.design["roles"]) == PAIR:
+            return sides
+        value, own = str(step["fields"].get(request.get("field"), "")), step["fields"].get("beam")
+        named = (own, value) if request.get("type") == "side" else side_of(value)
+        if named is not None and named[0] == role:
+            other = relative(named[1])[1]
+        else:
+            other = own if own not in (None, role) else beam_met(self.design, role)
+        return tuple(seen_from(self.design, role, side, other) if side in LONG_SIDES else side for side in sides)
 
     def _nearest_side(self, role: str, at: Point, keys: tuple[str, ...]) -> str | None:
         gaps = {}
@@ -658,7 +682,7 @@ class _Scene:
 
     def _label(self, ref: str, request: dict[str, Any]) -> str:
         if request.get("type") == "side":
-            return f"{request.get('beam')}: {SIDES.get(ref, ref)}"
+            return f"{request.get('beam')}: {self._words(request['beam'], ref)}"
         return next((label for value, label, _ in references(self.design, request.get("stepId")) if value == ref), ref)
 
     # ---- dimensions -------------------------------------------------------------------------

@@ -316,7 +316,7 @@ def test_a_plane_card_is_called_as_its_step_calls_it_where_sides_of_several_beam
     design = template("scratch:T") | {"topology": "Y", "roles": ["post", "frame_a", "frame_b"]}
     design["beams"] = [{"faces": "frame_a"}, {"faces": "frame_b"}, {"faces": "post"}]
     for beam, plane in (("frame_a", "post.opp"), ("frame_b", "frame_a.ref"), ("post", "frame_b.ref")):
-        step = new_step("cut", design)
+        step = new_step("cut", design, beam=beam)
         step["fields"].update(beam=beam, plane=plane)
         design["steps"].append(step)
     corner = Point(0, 0, 0)
@@ -325,9 +325,9 @@ def test_a_plane_card_is_called_as_its_step_calls_it_where_sides_of_several_beam
     planes = view(design, Fixture(beams=beams), None).state["planes"]
 
     assert [(card["beam"], card["label"]) for card in planes] == [
-        ("post", "opp side"),
-        ("frame_a", "ref side"),
-        ("frame_b", "ref side"),
+        ("post", "opp → frame_a"),
+        ("frame_a", "ref → frame_b"),
+        ("frame_b", "ref → post"),
     ]
 
 
@@ -366,6 +366,29 @@ def test_a_tenon_through_two_beams_has_a_mortise_in_each():
         side = beam.ref_sides[beam.features[0].ref_side_index]
         assert side.normal.z == pytest.approx(1)
         assert side.point.z == pytest.approx(top)
+
+
+def test_a_side_is_relative_to_another_beam_wherever_a_corner_is():
+    design = template("scratch:T") | {"topology": "Y", "roles": ["post", "frame_a", "frame_b"]}
+    design["beams"] = [{"faces": "frame_a"}, {"faces": "frame_b"}, {"faces": "post"}]
+    design, lap = edited(design, "add_step", {"kind": "lap", "beam": "frame_a"})
+    fields = design["steps"][0]["fields"]
+    assert (fields["side"], fields["plane"]) == ("ref>post", "post.ref")  # relative to each other from the start
+
+    for up in (1, -1):  # as at the lower and the upper corners of a box
+        ends = ((0, 0, 600 * up), (0, 600, 0), (600, 0, 0))
+        beams = tuple(BeamSpec(Line(Point(0, 0, 0), Point(*end)), 80, 80) for end in ends)
+        preview = _Scene(design, Fixture(beams=beams)).preview
+        assert not preview.errors
+        frame = preview.beams[1]
+        assert frame.ref_sides[frame.features[0].ref_side_index].normal.z == pytest.approx(up)
+
+    # each keeps what it is relative to when the step goes to another beam, or a beam gets another name
+    moved, _ = edited(design, "set_step", {"id": lap, "field": "plane", "value": "post.opp"})
+    moved, _ = edited(moved, "set_step", {"id": lap, "field": "beam", "value": "frame_b"})
+    assert (moved["steps"][0]["fields"]["side"], moved["steps"][0]["fields"]["plane"]) == ("ref>frame_a", "post.opp>frame_b")
+    renamed, _ = edited(design, "set_design", {"field": "roles", "value": ["column", "frame_a", "frame_b"]})
+    assert (renamed["steps"][0]["fields"]["side"], renamed["steps"][0]["fields"]["plane"]) == ("ref>column", "column.ref")
 
 
 def test_a_lap_down_to_a_plane_names_its_planes_and_goes_back_to_a_depth():
