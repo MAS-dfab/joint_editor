@@ -18,6 +18,8 @@ export interface FieldSpec {
   instead_of: string[];
   /** The field it goes with: shown where that one is used */
   only_with: string;
+  /** The step finds it from its other fields where it is empty */
+  found: boolean;
 }
 
 export interface StepKind {
@@ -210,7 +212,9 @@ export interface DesignerState {
   /** The selected step's BTLx processings: their values, as a carpenter reads them */
   machining: { beam: string; kind: string; label: string; cuts: boolean; values: [string, string, string][] }[];
   /** The planes of the selected lap, where it goes down to a floor: what each does, and [value, name] of each */
-  box: { what: string; planes: [string, string][] }[];
+  box: { what: string; planes: [string, string][]; note: string }[];
+  /** The beam that lap is with, and which side of its plane it takes: "along" its normal or "opposite" */
+  lap: { other: string; way: string } | null;
   /** The joint of compas_timber this one starts from, if it does */
   base: Base | null;
   planes: PlanesCard[];

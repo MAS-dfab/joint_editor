@@ -4,6 +4,7 @@
       <dt>{{ row.what }}</dt>
       <dd>
         <span v-for="[ref, name] in row.planes" :key="ref" title="Point at it to see it in the view" @mouseenter="hover(ref)" @mouseleave="hover(null)">{{ name }}</span>
+        <small v-if="row.note" class="jd-value">{{ row.note }}</small>
       </dd>
     </template>
   </dl>

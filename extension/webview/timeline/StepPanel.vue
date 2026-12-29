@@ -37,17 +37,18 @@
       <p v-if="error" class="jd-error" role="alert">{{ error }}</p>
       <p v-else-if="note" class="jd-note">{{ note }}</p>
 
-      <PlaneList :rows="state.box" />
-
-      <component :is="section.name === 'More' ? 'details' : 'section'" v-for="section in sections" :key="`${step.id} ${section.name}`" class="jd-section">
-        <summary v-if="section.name === 'More'" class="jd-slash">more</summary>
+      <component :is="FOLDED[section.name] ? 'details' : 'section'" v-for="section in sections" :key="`${step.id} ${section.name}`" class="jd-section">
+        <summary v-if="FOLDED[section.name]">
+          <template v-if="section.name === 'Six planes'"><span class="jd-field-label">six planes</span><PlaneList :rows="state.box" /></template>
+          <span class="jd-slash">{{ FOLDED[section.name] }}</span>
+        </summary>
         <div class="jd-section-fields">
           <template v-for="field in section.fields" :key="field.key">
             <!-- the beam it applies on -->
-            <span v-if="field.type === 'role' && field.label !== section.name" class="jd-field-label">{{ field.name }}</span>
+            <span v-if="field.type === 'role' && (lap || field.label !== section.name)" class="jd-field-label" :title="field.help">{{ asked(field) }}</span>
             <div v-if="field.type === 'role'" class="jd-segments jd-beams" role="radiogroup" :aria-label="field.label">
               <button
-                v-for="role in state.design.roles"
+                v-for="role in lap && field.key === 'other' ? state.design.roles.filter((one) => one !== beam) : state.design.roles"
                 :key="role"
                 type="button"
                 role="radio"
@@ -100,9 +101,26 @@
             </div>
 
             <div v-else-if="REFERENCE_TYPES.includes(field.type)" class="jd-field">
-              <span :title="field.help">{{ asked(field) }}<button v-if="field.instead_of.length && value(field)" type="button" class="jd-slash" title="Give it a depth instead" @click="set(field.key, '')">use a depth</button></span>
-              <ReferencePicker :model-value="String(value(field))" :step-id="step.id" :field="field.key" :help="field.help" :type="field.type" :optional="field.instead_of.length > 0" @pick="set(field.key, $event)" />
+              <span :title="field.help">{{ asked(field) }}<button v-if="lap && field.found && value(field)" type="button" class="jd-slash" title="The plane the lap finds itself" @click="set(field.key, '')">its own</button><button v-if="field.instead_of.length && value(field)" type="button" class="jd-slash" title="Give it a depth instead" @click="set(field.key, '')">use a depth</button></span>
+              <ReferencePicker :model-value="String(value(field) || planeFound(field))" :step-id="step.id" :field="field.key" :help="field.help" :type="field.type" :optional="field.instead_of.length > 0 || field.found" @pick="set(field.key, $event)" />
             </div>
+
+            <template v-else-if="lap && field.key === 'way'">
+              <span class="jd-field-label" :title="field.help">{{ asked(field) }}</span>
+              <div class="jd-segments" role="radiogroup" :aria-label="field.label" :title="field.help">
+                <button
+                  v-for="[option, label] in field.options"
+                  :key="option"
+                  type="button"
+                  role="radio"
+                  :aria-checked="option === value(field)"
+                  :class="{ 'jd-picked': option === value(field) }"
+                  @click="option !== value(field) && set(field.key, option)"
+                >
+                  {{ label }}
+                </button>
+              </div>
+            </template>
 
             <fieldset v-else-if="field.type === 'choice'" class="jd-field jd-choice">
               <span :title="field.help">{{ field.name }}</span>
@@ -211,7 +229,7 @@ const sections = computed(() => {
   if (step.value?.kind === "plane" && String(step.value.fields.base ?? "").startsWith("@")) {
     fields = fields.filter((field) => field.key !== "tilt");
   }
-  if (state.value?.design.roles.length === 2) {
+  if (state.value?.design.roles.length === 2 && !lap.value) {
     fields = fields.filter((field) => field.key !== "other"); // there is only one other beam
   }
   // another way to draw the step: only where a joint uses it, and then without what it stands in for
@@ -232,18 +250,32 @@ const sections = computed(() => {
   return result;
 });
 
+/** The sections that open with a click, and what to click. */
+const FOLDED: Record<string, string> = { More: "more", "Six planes": "change" };
+
+/** The selected lap, if it goes down to a plane: its panel is in plain words. */
+const lap = computed(() => (step.value ? state.value?.lap : null));
+
+/** The plane a lap finds itself, where none is chosen for the field. */
+function planeFound(field: FieldSpec): string {
+  const [what, place] = ({ start: ["top", 0], wall_a: ["walls", 0], wall_b: ["walls", 1] } as Record<string, [string, number]>)[field.key] ?? ["", 0];
+  return (lap.value && state.value?.box.find((row) => row.what === what)?.planes[place]?.[0]) || "";
+}
+
 /** Only what defines the step is in sight, in plain words; the rest is under "more". So far: a plane that is moved. */
 const calm = computed(() => kind.value?.category === "geometry" && kind.value.fields.some((field) => field.section === "More"));
 
 /** What a field is called: as in the code, or where the panel is calm, as one would ask for it. */
 function asked(field: FieldSpec) {
+  if (lap.value) return field.key === "beam" ? "in beam" : field.label.toLowerCase();
   if (!calm.value) return field.name;
   const along = field.key === "distance" ? String(step.value?.fields.along) : "";
   return { "-normal": "into the beam by", normal: "out of the beam by" }[along] ?? field.label.toLowerCase();
 }
 
 function value(field: FieldSpec) {
-  return step.value?.fields[field.key] ?? "";
+  const found = lap.value && (field.key === "other" || field.key === "way") ? lap.value[field.key] : "";
+  return step.value?.fields[field.key] || found || (step.value?.fields[field.key] ?? "");
 }
 
 /** The beams a "roles" field names. */
