@@ -35,6 +35,13 @@
       <p v-if="error" class="jd-error" role="alert">{{ error }}</p>
       <p v-else-if="note" class="jd-note">{{ note }}</p>
 
+      <dl v-if="state.box.length" class="jd-box">
+        <template v-for="row in state.box" :key="row.what">
+          <dt>{{ row.what }}</dt>
+          <dd><span v-for="[ref, name] in row.planes" :key="ref" title="Shown in the view while you point at it" @mouseenter="hover(ref)" @mouseleave="hover(null)">{{ name }}</span></dd>
+        </template>
+      </dl>
+
       <component :is="section.name === 'More' ? 'details' : 'section'" v-for="section in sections" :key="`${step.id} ${section.name}`" class="jd-section">
         <summary v-if="section.name === 'More'" class="jd-slash">more</summary>
         <div class="jd-section-fields">
@@ -78,8 +85,8 @@
             </div>
 
             <div v-else-if="REFERENCE_TYPES.includes(field.type)" class="jd-field">
-              <span :title="field.help">{{ asked(field) }}</span>
-              <ReferencePicker :model-value="String(value(field))" :step-id="step.id" :field="field.key" :help="field.help" :type="field.type" @pick="set(field.key, $event)" />
+              <span :title="field.help">{{ asked(field) }}<button v-if="field.instead_of.length && value(field)" type="button" class="jd-slash" title="Give it a depth instead" @click="set(field.key, '')">use a depth</button></span>
+              <ReferencePicker :model-value="String(value(field))" :step-id="step.id" :field="field.key" :help="field.help" :type="field.type" :optional="field.instead_of.length > 0" @pick="set(field.key, $event)" />
             </div>
 
             <fieldset v-else-if="field.type === 'choice'" class="jd-field jd-choice">
@@ -151,7 +158,7 @@ import { CATEGORY_COLORS, STEP_ICONS } from "./icons";
 import ProcessingValues from "./ProcessingValues.vue";
 import ReferencePicker from "./ReferencePicker.vue";
 import SidePicker from "./SidePicker.vue";
-import { designer, roleColor, selectedStep, send, type FieldSpec } from "./state";
+import { designer, hover, roleColor, selectedStep, send, type FieldSpec } from "./state";
 import StepOrder from "./StepOrder.vue";
 import TextField from "./TextField.vue";
 
@@ -191,7 +198,9 @@ const sections = computed(() => {
   }
   // another way to draw the step: only where a joint uses it, and then without what it stands in for
   const unused = fields.filter((field) => field.instead_of.length && value(field)).flatMap((field) => field.instead_of);
-  fields = fields.filter((field) => !unused.includes(field.key) && (!field.instead_of.length || value(field)) && (!field.only_with || step.value?.fields[field.only_with]));
+  // a plane can also be chosen here, once there is one made before
+  const planes = state.value?.references[step.value?.id ?? ""]?.some(([ref, , type]) => type === "plane" && ref.startsWith("@"));
+  fields = fields.filter((field) => !unused.includes(field.key) && (!field.instead_of.length || value(field) || (planes && field.type === "plane")) && (!field.only_with || step.value?.fields[field.only_with]));
   if (kind.value?.parts.length) {
     fields = fields.filter((field) => field.type !== "role"); // each of its two nodes says its beam
   }

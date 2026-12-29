@@ -17,6 +17,7 @@ from joint_editor.timeline import catalogue
 from joint_editor.timeline.design import PARAMETER_KINDS
 from joint_editor.timeline.design import REFERENCE_KINDS
 from joint_editor.timeline.design import TOPOLOGIES
+from joint_editor.timeline.design import lap_down_to
 from joint_editor.timeline.design import new_beam
 from joint_editor.timeline.design import new_parameter
 from joint_editor.timeline.design import new_step
@@ -175,6 +176,11 @@ def _set_step(design: dict, data: dict, _selected: str | None) -> None:
             rename_references(design, step["fields"]["name"], value)
         if field in ("beam", "into", "other") and value in design["roles"]:
             _change_beam(design, step, field, value)
+        if step["kind"] == "lap" and field == "floor" and bool(value) != bool(step["fields"]["floor"]):
+            # to a lap down to a plane, with what else that needs, and back to one with a depth
+            beam = step["fields"]["beam"]
+            usual = new_step("lap", design, _index(design, step["id"]), beam)["fields"]
+            step["fields"].update(lap_down_to(design, beam, value) if value else usual)
         step["fields"][field] = value
     else:
         message = f"unknown field {field!r}"

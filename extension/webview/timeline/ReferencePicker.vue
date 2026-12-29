@@ -48,7 +48,7 @@
         {{ SHORT[option.label] ?? option.label }}
       </button>
     </div>
-    <small v-if="!current" class="jd-error">{{ modelValue ? `${modelValue} is not there any more: choose another` : "Choose one" }}</small>
+    <small v-if="!current && (modelValue || !optional)" class="jd-error">{{ modelValue ? `${modelValue} is not there any more: choose another` : "Choose one" }}</small>
   </div>
 </template>
 
@@ -72,13 +72,15 @@ const props = defineProps<{
   help?: string;
   /** The field's type: plane, point, pivot, place, direction or axis */
   type: string;
+  /** Whether it can be left open */
+  optional?: boolean;
 }>();
 const emit = defineEmits<{ pick: [value: string] }>();
 
 /** The beam (or other group) whose sides are shown: the chosen one's, until another is clicked. */
 const chosen = ref<string | null>(null);
 /** The sides' names as SidePicker has them */
-const SHORT: Record<string, string> = { "Reference side": "Ref", "Front side": "Front", "Opposite side": "Opp", "Back side": "Back", "End at the joint": "End", "Far end": "Far end" };
+const SHORT: Record<string, string> = { "Reference side": "Ref", "Front side": "Front", "Opposite side": "Opp", "Back side": "Back", "Outer side": "Outer", "End at the joint": "End", "Far end": "Far end" };
 const picking = computed(() => isPicking(props.stepId, props.field));
 const shiftHint = computed(() => (props.type === "direction" || props.type === "axis" ? " (Shift: a beam's axis)" : ""));
 

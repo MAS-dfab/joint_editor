@@ -302,3 +302,27 @@ def test_the_free_surface_is_in_no_menu_but_a_joint_that_has_it_still_shows_it()
     vocabulary = view(template("scratch:T"), stock_fixture("TOPO_T"), None).state["vocabulary"]
     assert "surface" not in vocabulary["order"]["stepKinds"]
     assert vocabulary["stepKinds"]["surface"]["label"] == "Free surface"
+
+
+def test_a_lap_down_to_a_plane_names_its_planes_and_goes_back_to_a_depth():
+    design = template("t_butt")
+    design, _ = edited(design, "add_step", {"kind": "move", "beam": "main_beam"})
+    design["steps"][-1]["fields"].update(name="lap_floor", base="main_beam.outer", distance="30")
+    design, lap = edited(design, "add_step", {"kind": "lap", "beam": "cross_beam"})
+    with_depth = generate(design).source
+
+    drawn, _ = edited(design, "set_step", {"id": lap, "field": "floor", "value": "@lap_floor"})
+    state = view(drawn, stock_fixture("TOPO_T"), lap).state
+
+    assert state["status"][lap] == "ok", state["errors"]
+    assert {row["what"]: [name for _, name in row["planes"]] for row in state["box"]} == {
+        "floor": ["lap_floor"],
+        "start": ["main_beam outer side"],
+        "walls": ["main_beam ref side", "main_beam opp side"],
+        "ends": ["cross_beam ref side", "cross_beam opp side"],
+    }
+    assert not [card for card in state["planes"] if card["before"] == f"{lap}:0"]
+    (row,) = state["machining"]
+    assert dict(value[:2] for value in row["values"])["Depth"] == "30"
+    back, _ = edited(drawn, "set_step", {"id": lap, "field": "floor", "value": ""})
+    assert generate(back).source == with_depth

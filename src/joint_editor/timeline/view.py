@@ -27,6 +27,7 @@ from joint_editor.timeline.catalogue import BEAM_POINTS
 from joint_editor.timeline.catalogue import CATEGORIES
 from joint_editor.timeline.catalogue import JOINT
 from joint_editor.timeline.catalogue import REFERENCE_TYPES
+from joint_editor.timeline.catalogue import closing_sides
 from joint_editor.timeline.catalogue import makes
 from joint_editor.timeline.catalogue import name_of
 from joint_editor.timeline.codegen import generate
@@ -132,6 +133,21 @@ _NAMED_PLANES = {"butt_plane": "butt plane", "back_plane": "back plane", "cuttin
 _SIDE_WORDS = {"joint_end": "end", "far_end": "far end"}
 
 
+def _side_words(key: str) -> str:
+    return _SIDE_WORDS.get(key, f"{key} side")
+
+
+def _in_words(ref: str) -> str:
+    """A plane a step names, as its card has it: `lap_floor`, or `main_beam outer side`."""
+    named = side_of(ref)
+    return ref[1:] if named is None else f"{named[0]} {_side_words(named[1])}"
+
+
+def _is_box(step: dict) -> bool:
+    """Whether it is a lap down to a floor. Its panel names its six planes: sides, or planes with a card already."""
+    return step["kind"] == "lap" and bool(step["fields"].get("floor"))
+
+
 def _as_plane(found: Any) -> Plane:
     return found if isinstance(found, Plane) else Plane.from_frame(found)
 
@@ -215,6 +231,7 @@ class _Scene:
             "uses": self._uses(),
             "dimensions": self._dimensions(selected),
             "machining": self._machining(selected),
+            "box": self._box(selected),
             "base": self._base(),
             "planes": [{key: value for key, value in card.items() if key != "planes"} for card in planes],
             "madeFrom": made_from,
@@ -300,7 +317,7 @@ class _Scene:
             if step["id"] in preview.planes
         ]
         paired = {step["id"] for step in self.design["steps"] if STEP_KINDS[step["kind"]].get("parts")}
-        for owner in ("base", *(step["id"] for step in self.design["steps"])):
+        for owner in ("base", *(step["id"] for step in self.design["steps"] if not _is_box(step))):
             for index, (beam, feature) in enumerate(preview.features.get(owner, ())):
                 _, given = preview.made_from.get(id(feature), (None, ()))
                 planes: list[Plane] = []
@@ -347,7 +364,7 @@ class _Scene:
                     if _same_plane(plane, _as_plane(other.ref_sides[index])):
                         key = next((key for key in SIDES if side_index(self.joint, role, key) == index), None)
                         # a joint of compas_timber that names no beams has no first side either: BTLx's own number
-                        return role, _SIDE_WORDS.get(key or "", f"{key} side" if key else f"RS{index + 1}")
+                        return role, _side_words(key) if key else f"RS{index + 1}"
         return None, "between the beams"
 
     def _features_of(self, selected: str | None) -> list:
@@ -377,6 +394,21 @@ class _Scene:
             row = {"beam": beam.name, "kind": kind, "label": PROCESSINGS.get(kind, kind), "values": shown}
             rows.append({**row, "cuts": bool(self._wood(feature, beam))})
         return rows
+
+    def _box(self, selected: str | None) -> list[dict]:
+        """The six planes of the selected lap, if it goes down to a floor: what each does, and what it is called."""
+        step = next((one for one in self.design["steps"] if one["id"] == selected and _is_box(one)), None)
+        if step is None:
+            return []
+        fields = step["fields"]
+        ends = [f"{fields['beam']}.{side}" for side in closing_sides(self.design["topology"])]
+        rows = {
+            "floor": [fields["floor"]],
+            "start": [fields["start"]],
+            "walls": [fields["wall_a"], fields["wall_b"]],
+            "ends": ends,
+        }
+        return [{"what": what, "planes": [[ref, _in_words(ref)] for ref in refs]} for what, refs in rows.items()]
 
     def _shown_steps(self) -> list[dict]:
         steps = self.design["steps"][: self.marker]

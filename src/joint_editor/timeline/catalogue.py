@@ -31,16 +31,24 @@ CATEGORIES = {
 
 #: A beam's sides a reference can name: key -> label. The first four are its long sides,
 #: relative to its reference side (compas_timber's ``<role>_ref_side_index``); the last two
-#: are its end faces.
+#: are its end faces. The outer side is one of the long ones too: compas_timber's lap joints
+#: tell it from how the beams cross, whichever way each was drawn, where front and back swap.
 SIDES = {
     "ref": "Reference side",
     "front": "Front side",
     "opp": "Opposite side",
     "back": "Back side",
+    "outer": "Outer side",
     "joint_end": "End at the joint",
     "far_end": "Far end",
 }
 LONG_SIDES = ("ref", "front", "opp", "back")
+
+
+def closing_sides(topology):
+    """The two of a beam's sides that the other beam runs between: the walls of a lap or a pocket. In an X the reference
+    sides face each other, in the others they face along the other beam."""
+    return ("front", "back") if topology == "X" else ("ref", "opp")
 
 #: The points of a beam's axis a reference can name: key -> label
 BEAM_POINTS = {"joint_point": "Axis end at the joint", "far_point": "Axis far end"}
@@ -307,10 +315,22 @@ STEP_KINDS = {
     "lap": {
         "label": "Lap",
         "category": "processing",
-        "help": "A lap (notch) into a beam's side: from a plane, the given width back against its normal, and deep.",
+        "help": "A lap (notch) into a beam's side, as wide as the other beam: down to a depth, or to a plane made before.",
         "fields": [
             Field("beam", "Apply on", "role", section="Apply on"),
             Field("depth", "Depth", "expression", section="Size", unit="mm"),
+            Field(
+                "floor",
+                "Floor",
+                "plane",
+                "",
+                section="Size",
+                help="Instead of a depth: the plane the lap goes down to. A lap in the other beam down to the same plane fits this one",
+                instead_of=("depth", "side", "plane", "width"),
+            ),
+            Field("start", "Starts at", "plane", "", section="More", help="The side it is cut from: all wood between this and the floor goes", only_with="floor"),
+            Field("wall_a", "First wall", "plane", "", section="More", help="One edge of the lap: a side of the other beam", only_with="floor"),
+            Field("wall_b", "Second wall", "plane", "", section="More", help="Its other edge: the opposite side of the other beam", only_with="floor"),
             Field("side", "Into side", "side", "ref", section="More"),
             Field("plane", "From plane", "plane", section="More", help="One edge of the lap; it is as wide as Width, back against the plane's normal"),
             Field("width", "Width", "expression", section="More", unit="mm"),

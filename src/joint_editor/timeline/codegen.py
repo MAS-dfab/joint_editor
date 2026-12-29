@@ -23,6 +23,7 @@ from joint_editor.timeline.catalogue import OWN_NORMAL
 from joint_editor.timeline.catalogue import REFERENCE_KINDS
 from joint_editor.timeline.catalogue import SIDES
 from joint_editor.timeline.catalogue import WORLD_DIRECTIONS
+from joint_editor.timeline.catalogue import closing_sides
 from joint_editor.timeline.design import TOPOLOGIES
 from joint_editor.timeline.design import base_of
 from joint_editor.timeline.design import check
@@ -130,7 +131,7 @@ class _Generator:
         self.roles = list(design["roles"])
         self.write = _Writer()
         self.imports = set()
-        self.ends = set()  # (role, "joint_end"|"far_end") used
+        self.ends = set()  # (role, "joint_end"|"far_end"|"outer") used
         self.axes = set()  # roles whose axis (toward the joint) is used
         self.points = set()  # (role, "joint_point"|"far_point") used
         self.draws_on_crossing = False  # whether a pocket is drawn on the crossing (the helper)
@@ -146,13 +147,16 @@ class _Generator:
     # ---- references ----------------------------------------------------------------------
 
     def index(self, role, side="ref"):
+        if side == "outer":
+            self.ends.add((role, side))
+            return f"self.{role}_outer_side_index"
         base = f"self.{role}_ref_side_index"
         return {"ref": base, "front": f"({base} + 1) % 4", "opp": f"({base} + 2) % 4", "back": f"({base} - 1) % 4"}[side]
 
     def frame(self, role, side):
         index = f"self.{role}_ref_side_index"
-        if side == "ref":
-            return f"self.{role}.ref_sides[{index}]"
+        if side in ("ref", "outer"):
+            return f"self.{role}.ref_sides[{self.index(role, side)}]"
         if side in ("front", "back"):
             return f"self.{role}.{side}_side({index})"
         if side == "opp":
@@ -506,6 +510,14 @@ class _Generator:
         w = self.write
         for role, side in sorted(self.ends):
             w("@property", 1)
+            if side == "outer":
+                other = self.design["beams"][self.roles.index(role)]["faces"]
+                self.imports.add("from compas_timber.connections import LapJoint")
+                w(f"def {role}_outer_side_index(self):", 1)
+                w(f'"""The side of {role} away from {other}, as the lap joints of compas_timber choose it."""', 2)
+                w(f"return LapJoint._get_beam_ref_side_index(self.{role}, self.{other}, flip=True)", 2)
+                w()
+                continue
             w(f"def {role}_{side}(self):", 1)
             if side == "joint_end":
                 w(f'"""The end face of {role} at the joint."""', 2)
@@ -1356,6 +1368,8 @@ class _Generator:
         self.write(f"self._add_feature({beam}, feature)", level)
 
     def write_lap(self, values, fields, level):
+        if values.get("floor"):
+            return self.write_lap_down_to(values, level)
         self.imports.add("from compas_timber.fabrication import Lap")
         beam = f"self.{values['beam']}"
         args = [
@@ -1367,6 +1381,20 @@ class _Generator:
         ]
         self.write.call("feature = ", "Lap.from_plane_and_beam", args, level)
         self.write(f"self._add_feature({beam}, feature)", level)
+
+    def write_lap_down_to(self, values, level):
+        """A lap that is a box of six planes, as compas_timber's lap joints make it. The beam's own sides close its ends."""
+        self.imports.add("from compas_timber.fabrication import LapProxy")
+        self.imports.add("from compas_timber.geometry import polyhedron_from_box_planes")
+        role, start = values["beam"], side_of(values["start"])
+        ends = [f"{role}.{side}" for side in closing_sides(self.design["topology"])]
+        planes = [self.plane(ref) for ref in (values["floor"], values["start"], values["wall_a"], values["wall_b"], *ends)]
+        self.write(f"# six planes: its floor, the side it starts at, its two walls, and {role}'s own sides at its ends", level)
+        self.write.call("volume = ", "polyhedron_from_box_planes", planes, level)
+        # it is milled from its beam's own outer side, if it starts there, or else from the opposite one
+        index = self.index(role, "outer") if start and start[0] == role else f"({self.index(role, 'outer')} + 2) % 4"
+        self.write.call("feature = ", "LapProxy.from_volume_and_beam", ["volume", f"self.{role}", f"ref_side_index={index}"], level)
+        self.write(f"self._add_feature(self.{role}, feature)", level)
 
     def write_room(self, values, fields, level):
         """A pocket where the other beam sits, from the planes of both beams' sides, as compas_timber's butt joint makes its own."""
@@ -1392,7 +1420,7 @@ class _Generator:
         faces = values["side"] in ("ref", "opp")
         crosses = self.design["topology"] == "X"
         goes_in = faces != crosses
-        across = ("front", "back") if crosses else ("ref", "opp")
+        across = closing_sides(self.design["topology"])
         around = [(values["other"], key) for key in (("ref", "opp", "front", "back") if goes_in else across)]
         around += [] if goes_in else [(values["beam"], key) for key in across]
         self.write(f"side = {self.frame(values['beam'], values['side'])}", level)

@@ -29,6 +29,7 @@ from joint_editor.timeline.catalogue import SIDES
 from joint_editor.timeline.catalogue import STEP_KINDS
 from joint_editor.timeline.catalogue import WORLD_DIRECTIONS
 from joint_editor.timeline.catalogue import Field
+from joint_editor.timeline.catalogue import closing_sides
 from joint_editor.timeline.catalogue import makes
 from joint_editor.timeline.expressions import ANGLE
 from joint_editor.timeline.expressions import RESERVED
@@ -125,13 +126,12 @@ def new_step(kind: str, design: dict, position=None, beam=None) -> dict:
 _ANCHOR_PREFIX = {"face_anchor": "face", "axis_anchor": "axis", "point_anchor": "node"}
 
 
-def _beam_of(plane, steps):
-    """The role of the beam a plane was made from, through the planes in between, or None."""
+def _made_from(plane, steps):
+    """The beam's side a plane was made from, through the planes in between: ``(role, side)``, or a pair of None."""
     made = {f"@{step['fields'].get('name')}": step["fields"].get("base", "") for step in steps}
     for _ in steps:  # no longer a way back than there are steps, even if two name each other
         plane = made.get(plane, plane)
-    side = side_of(plane)
-    return side[0] if side else None
+    return side_of(plane) or (None, None)
 
 
 def _starting_values(kind, design, position, beam=None):
@@ -149,8 +149,9 @@ def _starting_values(kind, design, position, beam=None):
         return usual
     if usual["beam"] == b:
         return _values_between(kind, design, steps, other, beam)
-    # Its own plane would cut the beam along its side; the other beam's is what it meets.
-    met = [step for step in steps if _beam_of(f"@{step['fields'].get('name')}", steps) != beam]
+    # Its own plane would cut the beam along its side, and so would one along both, as a lap's floor; the other beam's is what it meets.
+    made = [(step, *_made_from(f"@{step['fields'].get('name')}", steps)) for step in steps]
+    met = [step for step, role, side in made if role != beam and side != "outer"]
     return _values_between(kind, design, met, beam, other)
 
 
@@ -206,6 +207,15 @@ def _values_between(kind, design, steps, a, b):
         # The reference sides face each other here, so it is the front and back sides that close the other beam's width.
         starts["lap"] = {"beam": b, "side": "ref", "plane": f"{a}.front" if b != design["roles"][0] else f"{a}.back", "width": f"{a}.side_width", "depth": depth if lengths else f"{b}.side_depth / 2"}
     return starts.get(kind, {})
+
+
+def lap_down_to(design, beam, floor, start=None) -> dict:
+    """The fields of a lap in `beam` down to the plane `floor`, between the sides of the other beam, as compas_timber's lap
+    joints make theirs: from the side `start`, the outer one of the other beam unless given."""
+    other = default_faces(design["roles"], design["roles"].index(beam))
+    one, two = closing_sides(design["topology"])
+    planes = {"floor": floor, "start": start or f"{other}.outer", "wall_a": f"{other}.{one}", "wall_b": f"{other}.{two}"}
+    return {**planes, "depth": "", "plane": "", "width": ""}
 
 
 def new_parameter(design: dict, kind="length") -> dict:
@@ -456,9 +466,12 @@ def _check_step(step, roles, result, taken):
     values = step["fields"]
     expressions = {}
     names = list(result.parameters) + result.numbers()
+    replaced = {key for field in STEP_KINDS[kind]["fields"] if values.get(field.key) for key in field.instead_of}
     for field in STEP_KINDS[kind]["fields"]:
         key, label, type_ = field.key, field.label, field.type
         value = values.get(key, field.default)  # a design older than the field has its default
+        if value == "" and (field.instead_of or key in replaced or (field.only_with and not values.get(field.only_with))):
+            continue  # it is drawn another way
         if type_ == "name":
             if not value or not is_identifier(value):
                 raise ExpressionError(f"{label}: must be a Python name, e.g. butt_plane")
@@ -505,8 +518,9 @@ def _check_step(step, roles, result, taken):
 
 
 def runs_along(plane, beam) -> bool:
-    """Whether `plane` is one of the four long sides of `beam` itself, which never crosses it."""
-    return plane in {f"{beam}.{side}" for side in ("ref", "front", "opp", "back")}
+    """Whether `plane` is one of the four long sides of `beam` itself, or an outer side: they never cross it."""
+    role, side = side_of(plane or "") or (None, None)
+    return side == "outer" or (role == beam and side in LONG_SIDES)
 
 
 def _check_kind(kind, values):
@@ -525,8 +539,10 @@ def _check_kind(kind, values):
         raise ExpressionError("The tenon and the mortise go on two different beams")
     elif kind in ("dovetail", "step_joint", "ridge_lap") and values.get("beam") == values.get("into"):
         raise ExpressionError("Choose two different beams")
-    if kind == "lap" and runs_along(values.get("plane"), values.get("beam")):
-        raise ExpressionError(f"The lap's edge has to cross {values['beam']}, and its own side runs along it: choose a side of the other beam for From plane")
+    if kind == "lap":
+        for key, label in (("wall_a", "First wall"), ("wall_b", "Second wall")) if values.get("floor") else (("plane", "From plane"),):
+            if runs_along(values.get(key), values["beam"]):
+                raise ExpressionError(f"The lap's edge has to cross {values['beam']}, and its own side runs along it: choose a side of the other beam for {label}")
     if kind == "step_joint" and values.get("shape") == "double" and str(values.get("tenon", "0")).strip() != "0":
         raise ExpressionError("A small tenon goes with one step or one heel, not with both")
 
@@ -616,11 +632,12 @@ def references(design: dict, step_id=None) -> list:
     "plane", "point", "axis" or "number" - the joint, the beams' axes, axis ends and sides,
     and what the steps before it make (all of them if `step_id` is None)."""
     options = [(JOINT, "The joint (where the axes meet)", "point")]
+    sides = {key: label for key, label in SIDES.items() if key != "outer" or len(design["roles"]) == 2}  # outer: away from the other one
     for role in design["roles"]:
         options.append((f"{role}.{AXIS}", f"{role}: Axis, toward the joint", "axis"))
         for key, label in BEAM_POINTS.items():
             options.append((f"{role}.{key}", f"{role}: {label}", "point"))
-        for side, label in SIDES.items():
+        for side, label in sides.items():
             options.append((f"{role}.{side}", f"{role}: {label}", "plane"))
     for step in design["steps"]:
         if step["id"] == step_id:
@@ -711,6 +728,11 @@ def side_index(joint, role, side):
             end, _ = beam.endpoint_closest_to_point(joint.location)
             at_start = end == "start"
             return (4 if at_start else 5) if side == "joint_end" else (5 if at_start else 4)
+        if side == "outer":
+            from compas_timber.connections import LapJoint  # only a running joint gets here
+
+            (other,) = [one for one in joint.elements if one is not beam]
+            return LapJoint._get_beam_ref_side_index(beam, other, flip=True)
         base = getattr(joint, f"{role}_ref_side_index")
     except Exception:
         return None

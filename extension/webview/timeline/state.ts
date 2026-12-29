@@ -201,6 +201,8 @@ export interface DesignerState {
   dimensions: Dimension[];
   /** The selected step's BTLx processings: their values, as a carpenter reads them */
   machining: { beam: string; kind: string; label: string; cuts: boolean; values: [string, string, string][] }[];
+  /** The planes of the selected lap, where it goes down to a floor: what each does, and [value, name] of each */
+  box: { what: string; planes: [string, string][] }[];
   /** The joint of compas_timber this one starts from, if it does */
   base: Base | null;
   planes: PlanesCard[];
