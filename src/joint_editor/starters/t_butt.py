@@ -39,6 +39,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from compas.geometry import Plane
+from compas.tolerance import TOL
 from compas_timber.connections import Joint
 from compas_timber.connections.solver import JointTopology
 from compas_timber.connections.utilities import beam_ref_side_incidence
@@ -125,7 +126,7 @@ class StarterTButtJoint(Joint):
                 debug_info=str(exc),
                 debug_geometries=[self.cutting_plane],
             ) from exc
-        self.main_beam.add_blank_extension(start, end, self.guid)
+        self.main_beam.add_blank_extension(start + TOL.absolute, end + TOL.absolute, self.guid)
 
     def add_features(self) -> None:
         """Apply this joint's single cut to the main beam."""

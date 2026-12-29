@@ -849,8 +849,10 @@ class _Generator:
 
     def write_extend(self, values, fields, level):
         beam = f"self.{values['beam']}"
+        # A touch longer, as compas_timber's L lap: a cut exactly at the end of a beam fails in Rhino.
+        self.imports.add("from compas.tolerance import TOL")
         self.write(f"start, end = {beam}.extension_to_plane({self.plane(values['plane'])})", level)
-        self.write(f"{beam}.add_blank_extension(start, end, self.guid)", level)
+        self.write(f"{beam}.add_blank_extension(start + TOL.absolute, end + TOL.absolute, self.guid)", level)
 
     def write_extend_by(self, values, fields, level):
         w = self.write
