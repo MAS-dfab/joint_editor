@@ -41,8 +41,8 @@ def offers(design: dict, fixture: Fixture, beam: str | None) -> dict[str, str]:
     found = {}
     for kind in (*FEATURE_KINDS, *EXTENSION_KINDS):
         found[kind] = why = _why_not(bare, fixture, kind, beam, ending)
-        # What was done to the beam already may have made a place for it: a longer beam can be drilled where the beams meet, one that ends there can't.
-        if why and design["steps"] and kind not in END_KINDS and not _why_not(design, fixture, kind, beam, ending):
+        # What was done to the beam already, by the joint it extends too, may have made a place for it: a longer beam can be drilled where the beams meet, one that ends there can't.
+        if why and (design["steps"] or design.get("base")) and kind not in END_KINDS and not _why_not(design, fixture, kind, beam, ending):
             found[kind] = ""
     return found
 

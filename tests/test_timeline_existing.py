@@ -239,6 +239,11 @@ def test_a_longer_beam_has_a_place_for_a_hole():
     assert offers(design, fixture, "main_beam")["drilling"] == ""
 
 
+def test_the_joint_it_extends_makes_a_place_for_a_hole_too():
+    design = {**template("scratch:T"), "base": {"joint": "TLapJoint", "values": {}}}
+    assert offers(design, stock_fixture("TOPO_T"), "main_beam")["drilling"] == ""
+
+
 def test_a_tenon_leaves_the_rest_of_its_beam():
     for topology in ("L", "T"):
         design, _ = edited(template(f"scratch:{topology}"), "add_step", {"kind": "tenon", "beam": "main_beam"})
