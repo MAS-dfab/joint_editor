@@ -25,6 +25,7 @@ from joint_editor.situation import with_beams
 from joint_editor.timeline import display
 from joint_editor.timeline.catalogue import BEAM_POINTS
 from joint_editor.timeline.catalogue import CATEGORIES
+from joint_editor.timeline.catalogue import FEATURE_KINDS
 from joint_editor.timeline.catalogue import JOINT
 from joint_editor.timeline.catalogue import REFERENCE_TYPES
 from joint_editor.timeline.catalogue import closing_sides
@@ -47,6 +48,7 @@ from joint_editor.timeline.expressions import MEASUREMENTS
 from joint_editor.timeline.library import PROCESSINGS
 from joint_editor.timeline.library import explain
 from joint_editor.timeline.runtime import run
+from joint_editor.timeline.templates import opened
 
 if TYPE_CHECKING:
     from compas.data import Data
@@ -116,7 +118,9 @@ def view(design: dict, fixture: Fixture, selected: str | None) -> TimelineView:
 
 def point_at(design: dict, fixture: Fixture, ref: str) -> Data | None:
     """What the reference `ref` names, as geometry to highlight."""
-    return _scene(design, fixture).geometry(ref)
+    scene = _scene(design, fixture)
+    found = scene.geometry(ref)
+    return scene.opened.geometry(ref) if found is None and scene.opened is not None else found
 
 
 def pick(design: dict, fixture: Fixture, request: dict[str, Any]) -> Pick:
@@ -180,6 +184,7 @@ class _Scene:
     """One design, run once on one Fixture."""
 
     def __init__(self, design: dict, fixture: Fixture) -> None:
+        self.fixture = fixture
         self.design = on_fixture(design, fixture)
         self.generated = generate(self.design)
         self.preview = run(self.generated, self.design)
@@ -188,6 +193,7 @@ class _Scene:
         self.part: int | None = None
         self.marker: int | None = None
         self._plane_cards: tuple[list[dict], dict[str, str]] | None = None
+        self._opened: _Scene | None = None
         self.joint: Joint | None = self.preview.joint
         self.location: Point | None
         try:
@@ -197,6 +203,19 @@ class _Scene:
         sections = [(spec["width"], spec["height"]) for spec in self.design["beams"]]
         self.size = 1.8 * max(max(section) for section in sections)
         self.thickness = min(min(section) for section in sections)
+
+    @property
+    def opened(self) -> _Scene | None:
+        """The joint started from as the steps it opens into (`templates.opened`): what its cards tell. None if it doesn't.
+
+        compas_timber still makes the joint; that the steps make the same one is tested.
+        """
+        if self._opened is None and base_of(self.design) is not None:
+            steps = opened({**self.design, "steps": []})
+            if steps["steps"]:
+                self._opened = _Scene(steps, self.fixture)
+        ran = self._opened is not None and set(self._opened.preview.status.values()) == {"ok"}
+        return self._opened if ran else None
 
     # ---- the panels -------------------------------------------------------------------------
 
@@ -229,11 +248,11 @@ class _Scene:
                 for step in design["steps"]
             },
             "uses": self._uses(),
-            "dimensions": self._dimensions(selected),
+            "dimensions": self._dimensions(selected) + self._opened_dimensions(selected),
             "machining": self._machining(selected),
             "box": self._box(selected),
             "base": self._base(),
-            "planes": [{key: value for key, value in card.items() if key != "planes"} for card in planes],
+            "planes": [{key: value for key, value in card.items() if key not in ("planes", "step")} for card in planes],
             "madeFrom": made_from,
             "anchors": {
                 step_id: {
@@ -310,14 +329,15 @@ class _Scene:
         """
         if self._plane_cards is not None:
             return self._plane_cards
-        preview, cards, uses = self.preview, [], {}
+        preview, (cards, uses) = self.preview, self._opened_cards()
         seen = [
             ([preview.planes[step["id"]]], step["fields"]["name"])
             for step in self.design["steps"]
             if step["id"] in preview.planes
         ]
         paired = {step["id"] for step in self.design["steps"] if STEP_KINDS[step["kind"]].get("parts")}
-        for owner in ("base", *(step["id"] for step in self.design["steps"] if not _is_box(step))):
+        steps = [step["id"] for step in self.design["steps"] if not _is_box(step)]
+        for owner in steps if cards else ("base", *steps):
             for index, (beam, feature) in enumerate(preview.features.get(owner, ())):
                 _, given = preview.made_from.get(id(feature), (None, ()))
                 planes: list[Plane] = []
@@ -334,11 +354,38 @@ class _Scene:
                     # one or two are named
                     name = " ".join(filter(None, (role, label))) if len(planes) <= 2 else count  # noqa: PLR2004
                     card = {"id": f"planes:{owner}:{index}", "before": place, "title": count, "label": label}
-                    cards.append({**card, "beam": role, "planes": planes})
+                    cards.append({**card, "kind": "plane", "beam": role, "uses": [], "about": "", "planes": planes})
                     seen.append((planes, name))
                 uses.setdefault(place, name)
         self._plane_cards = cards, uses
         return self._plane_cards
+
+    def _opened_cards(self) -> tuple[list[dict], dict[str, str]]:
+        """The same for the joint started from, where it can be opened: a card for each step that is not a processing too."""
+        cards: list[dict] = []
+        uses: dict[str, str] = {}
+        if self.opened is None:
+            return cards, uses
+        steps, (planes, made_from), names = self.opened, self.opened._planes_used(), self.opened._uses()  # noqa: SLF001
+        for step in steps.design["steps"]:
+            place, fields = f"base:{len(uses)}", step["fields"]
+            if step["kind"] in FEATURE_KINDS:
+                for card in planes:
+                    if card["before"] == f"{step['id']}:0":
+                        cards.append({**card, "id": f"planes:{place}", "before": place})
+                uses[place] = made_from.get(f"{step['id']}:0") or _in_words(fields["floor"])
+                continue
+            named = [ref for ref in (fields.get(key) for key in ("plane", "base", "start", "end")) if ref]
+            words, result = [_in_words(ref) for ref in named], steps.preview.results.get(step["id"])
+            label, about = {
+                "extend": (f"up to {words[0]}", f"{fields.get('beam')} is made longer, up to {words[0]}, so that there is wood to cut."),
+                "distance": (f"{fields.get('name')} = {_formatted(result)} mm", f"How far the beams overlap: from {words[0]} to {words[-1]}."),
+                "move": (fields.get("name"), f"{words[0]}, moved into the beam by {fields.get('distance')}. The laps go down to it."),
+            }[step["kind"]]
+            shown = [steps.preview.planes[step["id"]]] if makes(step["kind"]) == "plane" else [steps._resolve(ref) for ref in named]  # noqa: SLF001
+            card = {"id": f"planes:base:{step['id']}", "before": place, "step": step["id"], "kind": step["kind"], "title": step["label"]}
+            cards.append({**card, "beam": fields.get("beam"), "label": label, "about": about, "uses": names[step["id"]], "planes": shown})
+        return cards, uses
 
     def _planes_name(self, planes: list[Plane], beam: Any) -> tuple[str | None, str]:
         """The beam they lie on, if they do, and what to call them."""
@@ -397,7 +444,11 @@ class _Scene:
 
     def _box(self, selected: str | None) -> list[dict]:
         """The six planes of the selected lap, if it goes down to a floor: what each does, and what it is called."""
-        step = next((one for one in self.design["steps"] if one["id"] == selected and _is_box(one)), None)
+        steps = self.design["steps"]
+        if selected and selected.startswith("base:") and self.opened is not None:
+            cut = [step for step in self.opened.design["steps"] if step["kind"] in FEATURE_KINDS]
+            steps, selected = cut, cut[int(selected[5:])]["id"]
+        step = next((one for one in steps if one["id"] == selected and _is_box(one)), None)
         if step is None:
             return []
         fields = step["fields"]
@@ -613,6 +664,12 @@ class _Scene:
                 }
             )
         return found
+
+    def _opened_dimensions(self, selected: str | None) -> list[dict]:
+        """The distance measured by the selected card of the joint started from, if it is one."""
+        step = next((card.get("step") for card in self._planes_used()[0] if card["id"] == selected), None)
+        measured = [] if step is None or self.opened is None else self.opened._dimensions(step)  # noqa: SLF001
+        return [one for one in measured if one["id"] == step]
 
 
 def _formatted(value: Any) -> str:

@@ -5,17 +5,19 @@
         <strong class="jd-grow">{{ made.label }}</strong>
         <button class="jd-tool" title="Close: no processing chosen" @click="send('select', null)"><X class="size-4" /></button>
       </header>
+      <PlaneList :rows="state.box" />
       <ProcessingValues :processings="state.machining" open />
     </template>
     <template v-else-if="planes">
       <header class="jd-step-header">
-        <component :is="STEP_ICONS.plane" class="size-4 jd-card-muted" />
+        <component :is="STEP_ICONS[planes.kind]" class="size-4 jd-card-muted" />
         <strong>{{ planes.title }}</strong>
         <span v-if="planes.beam" class="jd-card-beam"><span class="jd-swatch" :style="{ background: roleColor(planes.beam) }" />{{ planes.beam }}</span>
         <span class="jd-card-beam jd-grow jd-as-written">{{ planes.label }}</span>
         <button class="jd-tool" title="Close: no plane chosen" @click="send('select', null)"><X class="size-4" /></button>
       </header>
-      <p class="jd-note">The next processing is made from {{ planes.title === "plane" ? "it" : "them" }}, and it goes where the beams and the joint's parameters put it.</p>
+      <p v-if="planes.about" class="jd-note">{{ planes.about }}</p>
+      <p v-else class="jd-note">The next processing is made from {{ planes.title === "plane" ? "it" : "them" }}, and it goes where the beams and the joint's parameters put it.</p>
     </template>
     <p v-else-if="!step" class="jd-hint">
       Click a processing along the bottom to see its parameters and the wood it takes.
@@ -35,12 +37,7 @@
       <p v-if="error" class="jd-error" role="alert">{{ error }}</p>
       <p v-else-if="note" class="jd-note">{{ note }}</p>
 
-      <dl v-if="state.box.length" class="jd-box">
-        <template v-for="row in state.box" :key="row.what">
-          <dt>{{ row.what }}</dt>
-          <dd><span v-for="[ref, name] in row.planes" :key="ref" title="Shown in the view while you point at it" @mouseenter="hover(ref)" @mouseleave="hover(null)">{{ name }}</span></dd>
-        </template>
-      </dl>
+      <PlaneList :rows="state.box" />
 
       <component :is="section.name === 'More' ? 'details' : 'section'" v-for="section in sections" :key="`${step.id} ${section.name}`" class="jd-section">
         <summary v-if="section.name === 'More'" class="jd-slash">more</summary>
@@ -155,10 +152,11 @@ import { Trash2, X } from "lucide-vue-next";
 import { computed } from "vue";
 
 import { CATEGORY_COLORS, STEP_ICONS } from "./icons";
+import PlaneList from "./PlaneList.vue";
 import ProcessingValues from "./ProcessingValues.vue";
 import ReferencePicker from "./ReferencePicker.vue";
 import SidePicker from "./SidePicker.vue";
-import { designer, hover, roleColor, selectedStep, send, type FieldSpec } from "./state";
+import { designer, roleColor, selectedStep, send, type FieldSpec } from "./state";
 import StepOrder from "./StepOrder.vue";
 import TextField from "./TextField.vue";
 

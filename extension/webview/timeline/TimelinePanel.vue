@@ -79,13 +79,13 @@
           v-if="!card.step"
           class="jd-step jd-base-step"
           :class="{ 'jd-selected': card.key === state.selected, 'jd-rolled-back': place >= bar }"
-          :title="card.planes ? 'What the next processing is made from. Click to see it.' : 'Comes with the joint. Click to see the wood it takes.'"
+          :title="card.planes ? card.planes.about || 'What the next processing is made from. Click to see it.' : 'Comes with the joint. Click to see the wood it takes.'"
           data-card
           @click="send('select', { id: card.key === state.selected ? null : card.key })"
         >
           <div class="jd-card-head">
             <span class="jd-step-number">{{ place + 1 }}</span>
-            <component :is="STEP_ICONS.plane" v-if="card.planes" class="size-3.5 jd-card-muted" />
+            <component :is="STEP_ICONS[card.planes.kind]" v-if="card.planes" class="size-3.5 jd-card-muted" />
             <span class="jd-step-label">{{ card.name }}</span>
           </div>
           <div class="jd-card-body">
@@ -307,7 +307,7 @@ const cards = computed<Card[]>(() => {
   const none = { at: 0, name: "", beams: [], linked: false };
   const planesBefore = (place: string, rest: Pick<Card, "made" | "steps" | "stop" | "index" | "first">) => {
     for (const planes of view.planes.filter((one) => one.before === place)) {
-      found.push({ key: planes.id, name: planes.title, uses: [], beam: planes.beam, planes, part: none, ...rest, first: rest.first && !found.some((card) => card.first && card.index === rest.index) });
+      found.push({ key: planes.id, name: planes.title, uses: planes.uses, beam: planes.beam, planes, part: none, ...rest, first: rest.first && !found.some((card) => card.first && card.index === rest.index) });
     }
   };
   const processings = view.base?.processings ?? [];

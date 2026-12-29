@@ -270,7 +270,7 @@ def test_a_lap_on_its_own_side_works_again_on_the_other_beam():
 PLANES = {
     "LButtJoint": ["butt plane", "back plane"],
     "LMiterJoint": ["miter plane"],
-    "XLapJoint": ["around the crossing", "around the crossing"],
+    "XLapJoint": ["overlap = 80 mm", "lap_floor"],
     "TTenonMortiseJoint": ["ref side"],
     "TBirdsmouthJoint": ["RS2 and RS3"],
     "XNotchJoint": ["around the crossing"],

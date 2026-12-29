@@ -147,14 +147,22 @@ export interface Base {
   error: string | null;
 }
 
-/** The planes a processing is made from, before it in the timeline; those a step makes have a card already. */
+/**
+ * What is before a processing in the timeline: the planes it is made from (those a step makes have a card already),
+ * or a step of an existing joint that can be opened, such as a longer beam.
+ */
 export interface PlanesCard {
   id: string;
   /** The processing it stands before: "base:0", or a step's "s3:0" */
   before: string;
+  /** Its icon: "plane", or the kind of the step */
+  kind: string;
   title: string;
   label: string;
   beam: string | null;
+  uses: string[];
+  /** What it does, in a sentence; "" for planes that are only used */
+  about: string;
 }
 
 /** An existing joint in the list. */
