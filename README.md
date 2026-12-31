@@ -1,24 +1,21 @@
 # Joint Editor
 
-[![Marketplace](https://vsmarketplacebadges.dev/version/gramaziokohler.joint-editor.svg)](https://marketplace.visualstudio.com/items?itemName=gramaziokohler.joint-editor)
-[![Installs](https://vsmarketplacebadges.dev/installs/gramaziokohler.joint-editor.svg)](https://marketplace.visualstudio.com/items?itemName=gramaziokohler.joint-editor)
-[![Publish](https://github.com/gramaziokohler/joint_editor/actions/workflows/publish.yml/badge.svg)](https://github.com/gramaziokohler/joint_editor/actions/workflows/publish.yml)
-[![Docs](https://img.shields.io/badge/docs-latest-blue)](https://gramaziokohler.github.io/joint_editor/)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+A VS Code extension to look at timber joints, start from one, and make your own. A fork of
+[Joint Editor](https://github.com/gramaziokohler/joint_editor).
 
-A VS Code extension for writing new `compas_timber` joints, with a live loop:
-edit the joint, in steps or in Python, and the beam geometry it produces
-redraws beside the code as you type. What comes out is an ordinary Python
-module you can drop into an installable package.
-
-**Docs:** <https://gramaziokohler.github.io/joint_editor/>
+- Open the joints of compas_timber and see each cut, with its numbers explained.
+- Start your own joint from one of them, or from two beams.
+- What you make is a Python file that compas_timber can use.
 
 ## Install
 
-Install **Joint Editor** from the VS Code Marketplace, then run
-**Joint Editor: Install Python Environment** once. It fetches
-[uv](https://docs.astral.sh/uv/), Python and a pinned `compas_timber` into the
-extension's own storage.
+The version on the VS Code Marketplace is Chen's, not this one.
+
+1. Download the `.vsix` file
+2. In VS Code: Extensions, then `…`, then *Install from VSIX*.
+3. Click **Joint editor** at the bottom left. The first time it sets up its own Python, which needs internet and a few
+   minutes.
+
 
 ## Develop
 
@@ -40,18 +37,7 @@ cd extension && npm run typecheck
 ```
 
 `cd extension && npm run package` builds a `.vsix`, with the Python wheels it
-installs from. The vocabulary is in [CONTEXT.md](CONTEXT.md), the decisions
-behind the design in [docs/adr/](docs/adr/).
-
-## Release
-
-Every merge to `main` is a GitHub pre-release with its `.vsix`, for testing.
-To publish to the Marketplace, bump `version` in
-[extension/package.json](extension/package.json), merge, and push the tag:
-
-```bash
-git tag v0.2.0 && git push origin v0.2.0
-```
+installs from. 
 
 ## License
 
