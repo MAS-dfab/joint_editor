@@ -11,7 +11,7 @@ A VS Code extension to look at timber joints, start from one, and make your own.
 
 The version on the VS Code Marketplace is Chen's, not this one.
 
-1. Download the `.vsix` file
+1. Download the `.vsix` file from the [latest release](https://github.com/MAS-dfab/joint_editor/releases/latest).
 2. In VS Code: Extensions, then `…`, then *Install from VSIX*.
 3. Click **Joint editor** at the bottom left. The first time it sets up its own Python, which needs internet and a few
    minutes.

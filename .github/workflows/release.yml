@@ -1,10 +1,9 @@
-# Every merge to main becomes a GitHub pre-release with that commit's .vsix attached,
-# for testing. Marketplace releases are publish.yml's, from a vX.Y.Z tag.
+# Actions > release > Run workflow: builds the .vsix of the chosen branch and makes a
+# GitHub release with it. Marketplace releases are publish.yml's, from a vX.Y.Z tag.
 name: release
 
 on:
-  push:
-    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -39,4 +38,4 @@ jobs:
           done
           file="joint-editor-$day.$n.vsix"
           mv joint-editor.vsix "$file"
-          gh release create "$day.$n" "$file" --verify-tag --title "Joint Editor $day.$n" --generate-notes --prerelease
+          gh release create "$day.$n" "$file" --verify-tag --title "Joint Editor $day.$n" --generate-notes
